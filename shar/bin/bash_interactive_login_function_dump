@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# ====================================================================
+# Copyright (c) 2017 Tom Rodman <Rodman.T.S@gmail.com>
+#
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+set -eu
+
+bash_function=$1
+
+export bash_function
+bash --login -ic "type -a $bash_function" |
+perl -ne '
+    BEGIN { 
+        $bash_function = $ENV{bash_function};
+    }
+
+    if (/^$bash_function is a function/) {
+        print while (<>);
+        $ok++;
+    }
+
+END {
+    $? = 1 unless ($ok);
+}
+'
+exit $?
+
+
+
+#   # 06:37:55 Mon 170612 6j 3 11416 58/256 w2 /usr/local/share/3reu/7Rq/package/cur/file-2011.05.22/shar/lib
+#   # epjdn rodmant $ bash --login -ic 'type -a _podck'
+#   ++ : /etc/local/team/mke/iBASHrc/profile.d/GNU_screen_tty-vs-WINDOW.shinc
+#   ++ command ln -Tsf win2 6537.pts-0.epjdn@tty3
+#   ++ ln -Tsf win2 6537.pts-0.epjdn@tty3
+#   _podck is a function
+#   _podck () 
+#   { 
+#       : personal function _func_ok2unset_ TBD;
+#       _podcastchk "$@"
+#   }
+

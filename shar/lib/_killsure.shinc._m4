@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+
+# --------------------------------------------------------------------
+# Synopsis: Progressively kill w/list of SIGs, by default TERM,
+#   then INT, finally using 'kill -s kill PID' if needed.  Tested
+#   for Cygwin and Linux.
+# --------------------------------------------------------------------
+# Usage: ourname [--sigs "SIGNAME1 ..."] PID1 [PID2 ...]
+#        (Also may be sourced for it's bash functions.)
+# --------------------------------------------------------------------
+# Options:
+# Examples:
+# Files: log in /tmp for troubleshooting this tool
+#   external tools invoked, config files
+# Description:
+# --------------------------------------------------------------------
+# Rating: tone: tool used: often provincial: n stable: y TBDs: n interesting: n comment: typically run as symbolic link like '_ks'
+# -------------------------------------------------------------------- 
+
+# ====================================================================
+# Copyright (c) 2012 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# This tool attempts to deal w/those Cygwin processes that do not die quickly.
+
+# cygwin example defunct process:
+#
+# # $ command procps -p 2736
+#   PID TTY          TIME CMD
+#  2736 ?        00:00:01 mksh <defunct>
+
+pidreal_and_notdefunct() {
+    local pid=$1
+    ( 
+        set -u
+
+        if [[ ${OSTYPE:-} = cygwin ]];then
+            PS=procps
+        else
+            PS=ps
+        fi
+
+        if psout=$($PS -o pid= -o comm= -p $pid);then
+            if egrep -q ' <defunct>$' <<<$psout ;then
+                # effectively dead
+                retval=1 
+            else
+                retval=0
+                # running
+            fi
+        else
+            # probably dead/non existent
+            retval=$?
+            # psout should be empty, if not show it:
+            [[ -n $psout ]] && echo "$psout"
+        fi
+
+        # maybe logging can be eliminated?
+        log=$(mktemp /tmp/$FUNCNAME.log.XXXXXXXX); 
+        {
+            echo retval: $retval
+            echo "ps out: [$psout]"
+        } >> $log
+
+        return $retval
+    )
+
+    : end 'pidreal_and_notdefunct()'
+}
+_pid_still_running() { pidreal_and_notdefunct "$@"; }
+
+_killpid() {
+    : Iterate over list of signals: $sigs.  Check if pid still exists $pollCount times for each sig.
+    local pid=$1
+    local pollCount=11
+
+    if [[ $OSTYPE == cygwin ]] ;then
+        pollCount=11
+    else
+        pollCount=5
+    fi
+    
+    ps -p $pid
+
+    # TBD: consider adding SIGCONT
+    #   see: https://news.ycombinator.com/item?id=8758057
+
+    local fin=no
+    local sig
+    for sig in $sigs
+    do
+
+      (set -x;kill -s $sig $pid; sleep 1)
+
+      local cnt=0
+      # Wait for $pid to cleanup.
+      while [[ ${cnt:-} != $pollCount ]] ; do
+            if ! _pid_still_running $pid ;then
+                fin=yes
+                break
+            fi
+
+            let cnt++ || :
+            (set -x;: waiting $cnt sec for $pid to respond to sig: $sig; sleep $cnt )
+      done
+
+      [[ ${fin:-} != yes ]] || break
+
+    done
+
+    if [[ $fin != yes ]] ;then
+        : Last resort is a kill -s kill
+        (set -x;kill -s kill $pid;sleep 2)
+    else
+        : $pid has been killed
+    fi
+
+    if _pid_still_running $pid;then
+        {
+            echo $FUNCNAME: ERROR: $pid still running 
+            command \ps -p $pid
+        } >&2
+        return 1
+    else
+        ( set -x; : $pid not running / all done )
+        return 0
+    fi
+  
+    : end '_killpid()'
+}
+
+_killsure() {
+    : -------------------------------------------------------------------- 
+    : Synopsis: args assumed to be pids, _killpid run on each, uses
+    : global env var 'sigs' - list of progressively more powerful signals to use
+    : -------------------------------------------------------------------- 
+    : "Use w/'j2p' /job to pid/ if need job lingo."
+    local retval=0
+    sigs="TERM INT"
+        # global var
+    
+    if [[ $1 == --sigs ]];then
+        sigs=$2
+        shift
+        shift
+    fi
+
+    for pid in "$@"
+    do
+        _killpid $pid &
+        sleep 1
+    done
+
+    wait
+
+    for pid in "$@"
+    do
+        if _pid_still_running $pid;then
+            retval=1
+            echo $FUNCNAME: ERROR: $pid still running >&2
+            ps -p $pid
+            echo
+        fi
+    done
+
+    return $retval
+
+    : end '_killsure()'
+}
+
+return 0 2>/dev/null || true
+    # return works when we're sourced            
+
+mkdir -p ~/log/_killsure-study-this
+log=$(mktemp  ~/log/_killsure-study-this/_killsure.XXXXX)
+echo _killsure "$@" running/logging to $log
+#echo "try:    tail -f $log"
+_killsure "$@" &> $log 

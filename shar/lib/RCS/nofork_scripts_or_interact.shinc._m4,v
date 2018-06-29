@@ -1,0 +1,138 @@
+head	1.2;
+access;
+symbols;
+locks
+	rodmant:1.2; strict;
+comment	@# @;
+
+
+1.2
+date	2017.04.01.11.35.54;	author rodmant;	state Exp;
+branches;
+next	1.1;
+
+1.1
+date	2017.03.31.21.55.29;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.2
+log
+@*** empty log message ***
+@
+text
+@#!/bin/false -mean2bsourced__Functions_here_supplement_a_running_shell
+
+# UPDATED: _m4_date
+
+# ====================================================================== 
+# types of functions that belong
+# ====================================================================== 
+# If a given bash function can be placed inside a bash script file that
+# simply passes the script args to said function and exits script after
+# said function returns; then such a function does *not* belong here.
+# 
+# This file is *always* sourced; so either the interactive shell or a
+# parent script is responsible for invoking a function in this library.
+
+# ====================================================================
+# Copyright (c) 2017 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# if [[ -z ${_29c:-${_c:-}} ]];then
+# 
+# [<{_29R_DIRDEF}>]     
+#       # Careful - quoting must be removed to activate.  This is here for reference
+#       # it came from code block from misc_for_scripts_or_interact.shinc._m4
+# 
+# fi
+# 
+# source ${_29lib:-$_lib}/corefunctions_interact_or_noninteract_shell.shinc
+#     
+
+# ====================================================================== 
+# functions
+# ====================================================================== 
+
+# TODO
+
+# _basharray_loadfrom_files() {
+#     _nofork_interact_or_script_funct
+# 
+#     : <<\____eohd
+#     SYNOPSIS
+#         ourname PATHNAME NEWARRAYNAME
+#     DESCRIPTION
+#         Must be called w/o a fork; ie from a bash shell that has this function in memory.
+# ____eohd
+# 
+#     (( $# == 2 )) || { echo $FUNCNAME:opps >&2; return 1; }
+# 
+#     arrayfilesdir=$1
+#     array=$2
+#     eval "$array=()"
+# 
+#     local f
+#     for f in $arrayfilesdir/*;do
+#         eval $array='("${'$array'[@@]}" "$(< "$f")")'
+#     done
+# 
+#     : end '_basharray_loadfrom_files()'
+# }
+@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@d51 1
+a51 2
+_basharray_loadfrom_files() {
+    _nofork_interact_or_script_funct
+d53 23
+a75 20
+    : <<\____eohd
+    SYNOPSIS
+        ourname PATHNAME NEWARRAYNAME
+    DESCRIPTION
+        Must be called w/o a fork, ie must be a bash function in current bash memory.
+____eohd
+
+    (( $# == 2 )) || { echo $FUNCNAME:opps >&2; return 1; }
+
+    arrayfilesdir=$1
+    array=$2
+    eval "$array=()"
+
+    local f
+    for f in $arrayfilesdir/*;do
+        eval $array='("${'$array'[@@]}" "$(< "$f")")'
+    done
+
+    : end '_basharray_loadfrom_files()'
+}
+@

@@ -1,0 +1,73 @@
+head	1.2;
+access;
+symbols;
+locks
+	rodmant:1.2; strict;
+comment	@# @;
+
+
+1.2
+date	2016.08.24.12.19.12;	author rodmant;	state Exp;
+branches;
+next	1.1;
+
+1.1
+date	2016.08.24.12.17.09;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.2
+log
+@*** empty log message ***
+@
+text
+@#!/usr/bin/perl
+use strict;
+use warnings;
+
+# USAGE: ourname [VERSION_CHAR]
+# SYNOPSIS: Echo back next version char in series
+
+my @@ver_char = (('a' .. 'z'),('A' .. 'Z'),('0' .. '9'),'@@', '#', qw(% _ ~));
+my $ver_char_count = @@ver_char;
+
+# print "@@ver_char\n";
+
+my $char_in = $ARGV[0] || $ver_char[$ver_char_count -1];
+
+my %array_index_for_ver_char;
+my $j = 0;
+foreach my $c (@@ver_char) {
+    $array_index_for_ver_char{$c} = $j++;
+}
+
+sub vercharnext {
+    my $verchar = shift;
+    my $char_index = $array_index_for_ver_char{$verchar};
+    return $ver_char[++$char_index % $ver_char_count];
+}
+
+# print ""
+#     .   Data::Dumper->Dump([\%array_index_for_ver_char], [qw(*array_index_for_ver_char)])
+#     .   Data::Dumper->Dump([\@@ver_char], [qw(*ver_char)]);
+
+my $a = vercharnext($char_in);
+
+print "$a\n";
+@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@d13 1
+a13 1
+my $char_in = $ARGV[0] || 'a';
+@

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -ue
+
+# --------------------------------------------------------------------
+# Synopsis: soak up all standard input; and only then, write that input
+#  to PATHNAME  or STDOUT
+# --------------------------------------------------------------------
+# Usage: 
+#   $ourname PATHNAME < STDIN
+#   $ourname -        < STDIN    # output to STDOUT
+# --------------------------------------------------------------------
+# Options: none
+# --------------------------------------------------------------------
+# Example: 
+#   ( cd /tmp;(date;echo blue) > foo;sed -es/blue/red/ < foo |_sponge foo; cat foo )
+# --------------------------------------------------------------------
+# Credit: Joey Hess http://joeyh.name/code/moreutils/
+# --------------------------------------------------------------------
+# Rating: tone: tool used: rarely interesting: y
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2013/03/09 11:48:30 $   (GMT)
+# $Revision: 1.2 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/sys-2012.03.25/shar/bin/RCS/_sponge._m4,v $
+#      $Log: 
+#
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2013 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+ourname=${0##*/}
+
+# #################################################################### 
+# Main procedure.
+#   script start
+# #################################################################### 
+
+# main
+{
+
+filename=$1
+
+TMPF=$(mktemp ${TMPDIR:-/tmp}/$ourname.XXXXXXX)
+cat - > $TMPF
+  # soak up STDIN to tempfile
+
+if [[ $filename = - ]];then
+  cat $TMPF 
+else
+  cat $TMPF > $filename
+fi
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+#main end
+}
+

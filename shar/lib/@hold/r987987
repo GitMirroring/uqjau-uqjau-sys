@@ -1,0 +1,19 @@
+
+_getMyTmpDirVn()
+{
+local TD
+TD=${TMPDIR:+1} 
+TD=${TD:-0}
+
+}
+
+isStgEmpty()
+{
+  (
+  set -u
+  stg=$1
+  set +u
+  code='echo $(( ${#'$stg'}?0:1  ))'
+  eval $code
+  )
+}

@@ -1,0 +1,43 @@
+head	1.1;
+access;
+symbols;
+locks
+	rodmant:1.1; strict;
+comment	@# @;
+
+
+1.1
+date	2014.06.28.12.45.43;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@
+_getMyTmpDirVn()
+{
+local TD
+TD=${TMPDIR:+1} 
+TD=${TD:-0}
+
+}
+
+isStgEmpty()
+{
+  (
+  set -u
+  stg=$1
+  set +u
+  code='echo $(( ${#'$stg'}?0:1  ))'
+  eval $code
+  )
+}
+@

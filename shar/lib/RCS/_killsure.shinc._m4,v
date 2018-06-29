@@ -1,0 +1,809 @@
+head	1.21;
+access;
+symbols;
+locks
+	rodmant:1.21; strict;
+comment	@# @;
+
+
+1.21
+date	2017.05.30.19.38.40;	author rodmant;	state Exp;
+branches;
+next	1.20;
+
+1.20
+date	2017.05.30.19.25.55;	author rodmant;	state Exp;
+branches;
+next	1.19;
+
+1.19
+date	2014.08.24.12.48.36;	author rodmant;	state Exp;
+branches;
+next	1.18;
+
+1.18
+date	2014.08.12.14.15.37;	author rodmant;	state Exp;
+branches;
+next	1.17;
+
+1.17
+date	2014.08.08.17.52.55;	author rodmant;	state Exp;
+branches;
+next	1.16;
+
+1.16
+date	2014.08.08.16.28.47;	author rodmant;	state Exp;
+branches;
+next	1.15;
+
+1.15
+date	2014.08.08.16.24.55;	author rodmant;	state Exp;
+branches;
+next	1.14;
+
+1.14
+date	2014.08.08.15.45.40;	author rodmant;	state Exp;
+branches;
+next	1.13;
+
+1.13
+date	2014.08.08.15.43.13;	author rodmant;	state Exp;
+branches;
+next	1.12;
+
+1.12
+date	2013.10.22.15.13.54;	author rodmant;	state Exp;
+branches;
+next	1.11;
+
+1.11
+date	2013.10.22.15.10.44;	author rodmant;	state Exp;
+branches;
+next	1.10;
+
+1.10
+date	2013.10.22.15.03.37;	author rodmant;	state Exp;
+branches;
+next	1.9;
+
+1.9
+date	2013.08.06.00.43.03;	author rodmant;	state Exp;
+branches;
+next	1.8;
+
+1.8
+date	2013.01.09.03.27.50;	author rodmant;	state Exp;
+branches;
+next	1.7;
+
+1.7
+date	2013.01.06.17.43.17;	author rodmant;	state Exp;
+branches;
+next	1.6;
+
+1.6
+date	2012.12.06.03.23.20;	author rodmant;	state Exp;
+branches;
+next	1.5;
+
+1.5
+date	2012.12.06.03.12.50;	author rodmant;	state Exp;
+branches;
+next	1.4;
+
+1.4
+date	2012.12.06.03.05.15;	author rodmant;	state Exp;
+branches;
+next	1.3;
+
+1.3
+date	2012.12.06.02.48.22;	author rodmant;	state Exp;
+branches;
+next	1.2;
+
+1.2
+date	2012.12.06.02.48.11;	author rodmant;	state Exp;
+branches;
+next	1.1;
+
+1.1
+date	2012.12.05.02.04.54;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.21
+log
+@*** empty log message ***
+@
+text
+@#!/usr/bin/env bash
+
+# --------------------------------------------------------------------
+# Synopsis: Progressively kill w/list of SIGs, by default TERM,
+#   then INT, finally using 'kill -s kill PID' if needed.  Tested
+#   for Cygwin and Linux.
+# --------------------------------------------------------------------
+# Usage: ourname [--sigs "SIGNAME1 ..."] PID1 [PID2 ...]
+#        (Also may be sourced for it's bash functions.)
+# --------------------------------------------------------------------
+# Options:
+# Examples:
+# Files: log in /tmp for troubleshooting this tool
+#   external tools invoked, config files
+# Description:
+# --------------------------------------------------------------------
+# Rating: tone: tool used: often provincial: n stable: y TBDs: n interesting: n comment: typically run as symbolic link like '_ks'
+# -------------------------------------------------------------------- 
+
+# ====================================================================
+# Copyright (c) 2012 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# This tool attempts to deal w/those Cygwin processes that do not die quickly.
+
+# cygwin example defunct process:
+#
+# # $ command procps -p 2736
+#   PID TTY          TIME CMD
+#  2736 ?        00:00:01 mksh <defunct>
+
+pidreal_and_notdefunct() {
+    local pid=$1
+    ( 
+        set -u
+
+        if [[ ${OSTYPE:-} = cygwin ]];then
+            PS=procps
+        else
+            PS=ps
+        fi
+
+        if psout=$($PS -o pid= -o comm= -p $pid);then
+            if egrep -q ' <defunct>$' <<<$psout ;then
+                # effectively dead
+                retval=1 
+            else
+                retval=0
+                # running
+            fi
+        else
+            # probably dead/non existent
+            retval=$?
+            # psout should be empty, if not show it:
+            [[ -n $psout ]] && echo "$psout"
+        fi
+
+        # maybe logging can be eliminated?
+        log=$(mktemp /tmp/$FUNCNAME.log.XXXXXXXX); 
+        {
+            echo retval: $retval
+            echo "ps out: [$psout]"
+        } >> $log
+
+        return $retval
+    )
+
+    : end 'pidreal_and_notdefunct()'
+}
+_pid_still_running() { pidreal_and_notdefunct "$@@"; }
+
+_killpid() {
+    : Iterate over list of signals: $sigs.  Check if pid still exists $pollCount times for each sig.
+    local pid=$1
+    local pollCount=11
+
+    if [[ $OSTYPE == cygwin ]] ;then
+        pollCount=11
+    else
+        pollCount=5
+    fi
+    
+    ps -p $pid
+
+    # TBD: consider adding SIGCONT
+    #   see: https://news.ycombinator.com/item?id=8758057
+
+    local fin=no
+    local sig
+    for sig in $sigs
+    do
+
+      (set -x;kill -s $sig $pid; sleep 1)
+
+      local cnt=0
+      # Wait for $pid to cleanup.
+      while [[ ${cnt:-} != $pollCount ]] ; do
+            if ! _pid_still_running $pid ;then
+                fin=yes
+                break
+            fi
+
+            let cnt++ || :
+            (set -x;: waiting $cnt sec for $pid to respond to sig: $sig; sleep $cnt )
+      done
+
+      [[ ${fin:-} != yes ]] || break
+
+    done
+
+    if [[ $fin != yes ]] ;then
+        : Last resort is a kill -s kill
+        (set -x;kill -s kill $pid;sleep 2)
+    else
+        : $pid has been killed
+    fi
+
+    if _pid_still_running $pid;then
+        {
+            echo $FUNCNAME: ERROR: $pid still running 
+            command \ps -p $pid
+        } >&2
+        return 1
+    else
+        ( set -x; : $pid not running / all done )
+        return 0
+    fi
+  
+    : end '_killpid()'
+}
+
+_killsure() {
+    : -------------------------------------------------------------------- 
+    : Synopsis: args assumed to be pids, _killpid run on each, uses
+    : global env var 'sigs' - list of progressively more powerful signals to use
+    : -------------------------------------------------------------------- 
+    : "Use w/'j2p' /job to pid/ if need job lingo."
+    local retval=0
+    sigs="TERM INT"
+        # global var
+    
+    if [[ $1 == --sigs ]];then
+        sigs=$2
+        shift
+        shift
+    fi
+
+    for pid in "$@@"
+    do
+        _killpid $pid &
+        sleep 1
+    done
+
+    wait
+
+    for pid in "$@@"
+    do
+        if _pid_still_running $pid;then
+            retval=1
+            echo $FUNCNAME: ERROR: $pid still running >&2
+            ps -p $pid
+            echo
+        fi
+    done
+
+    return $retval
+
+    : end '_killsure()'
+}
+
+return 0 2>/dev/null || true
+    # return works when we're sourced            
+
+mkdir -p ~/log/_killsure-study-this
+log=$(mktemp  ~/log/_killsure-study-this/_killsure.XXXXX)
+echo _killsure "$@@" running/logging to $log
+#echo "try:    tail -f $log"
+_killsure "$@@" &> $log 
+@
+
+
+1.20
+log
+@*** empty log message ***
+@
+text
+@d49 35
+a83 33
+pidreal_and_notdefunct()
+{
+  local pid=$1
+  ( 
+  set -u
+
+  if [[ ${OSTYPE:-} = cygwin ]];then
+    PS=procps
+  else
+    PS=ps
+  fi
+
+  if psout=$($PS -o pid= -o comm= -p $pid);then
+    if egrep -q ' <defunct>$' <<<$psout ;then
+      # effectively dead
+      retval=1 
+    else
+      retval=0
+      # running
+    fi
+  else
+    # probably dead/non existent
+    retval=$?
+    # psout should be empty, if not show it:
+    [[ -n $psout ]] && echo "$psout"
+  fi
+
+  # maybe logging can be eliminated?
+  log=$(mktemp /tmp/$FUNCNAME.log.XXXXXXXX); 
+  {
+  echo retval: $retval
+  echo "ps out: [$psout]"
+  } >> $log
+d85 1
+a85 2
+  return $retval
+  )
+d89 15
+a103 13
+_killpid()
+{
+  : Iterate over list of signals: $sigs.  Check if pid still exists $pollCount times for each sig.
+  local pid=$1
+  local pollCount=11
+
+  if [[ $OSTYPE == cygwin ]] ;then
+    pollCount=11
+  else
+    pollCount=5
+  fi
+  
+  ps -p $pid
+d105 18
+a122 2
+  # TBD: consider adding SIGCONT
+  #   see: https://news.ycombinator.com/item?id=8758057
+d124 1
+a124 14
+  local fin=no
+  local sig
+  for sig in $sigs
+  do
+
+    (set -x;kill -s $sig $pid; sleep 1)
+
+    local cnt=0
+    # Wait for $pid to cleanup.
+    while [[ ${cnt:-} != $pollCount ]] ; do
+      if ! _pid_still_running $pid ;then
+        fin=yes
+        break
+      fi
+a125 2
+      let cnt++ || :
+      (set -x;: waiting $cnt sec for $pid to respond to sig: $sig; sleep $cnt )
+d128 6
+a133 1
+    [[ ${fin:-} != yes ]] || break
+d135 10
+a144 19
+  done
+
+  if [[ $fin != yes ]] ;then
+    : Last resort is a kill -s kill
+    (set -x;kill -s kill $pid;sleep 2)
+  else
+    : $pid has been killed
+  fi
+
+  if _pid_still_running $pid;then
+    {
+    echo $FUNCNAME: ERROR: $pid still running 
+    command \ps -p $pid
+    } >&2
+    return 1
+  else
+    ( set -x; : $pid not running / all done )
+    return 0
+  fi
+d146 1
+d149 23
+a171 22
+_killsure()
+{
+  : -------------------------------------------------------------------- 
+  : Synopsis: args assumed to be pids, _killpid run on each, uses
+  : global env var 'sigs' - list of progressively more powerful signals to use
+  : -------------------------------------------------------------------- 
+  : "Use w/'j2p' /job to pid/ if need job lingo."
+  local retval=0
+  sigs="TERM INT"
+    # global var
+  
+  if [[ $1 == --sigs ]];then
+    sigs=$2
+    shift
+    shift
+  fi
+
+  for pid in "$@@"
+  do
+    _killpid $pid &
+    sleep 1
+  done
+d173 9
+a181 1
+  wait
+d183 1
+a183 9
+  for pid in "$@@"
+  do
+    if _pid_still_running $pid;then
+      retval=1
+      echo $FUNCNAME: ERROR: $pid still running >&2
+      ps -p $pid
+      echo
+    fi
+  done
+d185 1
+a185 1
+  return $retval
+@
+
+
+1.19
+log
+@*** empty log message ***
+@
+text
+@d102 3
+@
+
+
+1.18
+log
+@*** empty log message ***
+@
+text
+@d100 2
+d139 1
+@
+
+
+1.17
+log
+@*** empty log message ***
+@
+text
+@d148 1
+@
+
+
+1.16
+log
+@*** empty log message ***
+@
+text
+@d97 1
+a97 1
+    pollCount=3
+d100 1
+a100 1
+  local fin=0
+d105 1
+a105 2
+    (set -x;kill -s $sig $pid)
+    sleep 1
+d111 1
+a111 1
+        fin=1
+d119 1
+a119 1
+    [[ ${fin:-} != 1 ]] || break
+d123 1
+a123 1
+  if [[ $fin != 1 ]] ;then
+@
+
+
+1.15
+log
+@*** empty log message ***
+@
+text
+@d183 2
+a184 2
+mkdir -p ~/tmp
+log=$(mktemp  ~/tmp/_killsure.XXXXX)
+@
+
+
+1.14
+log
+@*** empty log message ***
+@
+text
+@d90 1
+a90 1
+  : Iterate over list of signals: $sigs.  Try killing $retries times for each sig.
+d92 1
+a92 1
+  local retries=11
+d95 1
+a95 1
+    retries=11
+d97 1
+a97 1
+    retries=3
+d109 2
+a110 1
+    while [[ ${cnt:-} != $retries ]] ; do
+d117 1
+a117 2
+      (set -x;: waiting $cnt sec for $pid to respond to sig: $sig)
+      sleep $cnt
+d120 1
+a120 1
+    [[ ${fin:-} = 1 ]] && break
+a123 1
+  : last resort is a kill -s kill
+d125 2
+a126 1
+    (set -x;kill -s kill $pid)
+d130 10
+d164 1
+@
+
+
+1.13
+log
+@*** empty log message ***
+@
+text
+@d174 3
+a176 3
+echo _killsure "$@@" running/logging
+echo "try:    tail -f $log"
+_killsure "$@@" &> $log &
+@
+
+
+1.12
+log
+@*** empty log message ***
+@
+text
+@d90 9
+a98 1
+  pid=$1
+d109 1
+a109 1
+    while [[ ${cnt:-} != 11 ]] ; do
+d124 1
+d135 5
+d152 1
+a152 1
+    sleep 2
+d154 13
+@
+
+
+1.11
+log
+@*** empty log message ***
+@
+text
+@d147 2
+a148 2
+echo _killsure "$@@" running/logging to 
+echo "  $log"
+@
+
+
+1.10
+log
+@*** empty log message ***
+@
+text
+@d145 5
+a149 1
+_killsure "$@@"
+@
+
+
+1.9
+log
+@*** empty log message ***
+@
+text
+@d17 1
+a17 1
+# Rating: tone: tool used: often provincial: n stable: y TBDs: n interesting: n comment: typically invoked w/symbolic link like '_ks'
+@
+
+
+1.8
+log
+@*** empty log message ***
+@
+text
+@d1 1
+a1 1
+#!/bin/bash
+d17 2
+d108 2
+a109 1
+      (set -x;: waiting for $pid to respond to sig: $sig;sleep $cnt)
+@
+
+
+1.7
+log
+@*** empty log message ***
+@
+text
+@d86 35
+d123 2
+a124 1
+  local sigs="TERM INT"
+d131 5
+a135 31
+  
+  for pid in "$@@" ; do
+  
+    local fin=0
+    for sig in $sigs
+    do
+  
+      (set -x;kill -s $sig $pid)
+      sleep 1
+  
+      local cnt=0
+      while [[ ${cnt:-} != 11 ]] ; do
+        if ! _pid_still_running $pid ;then
+          fin=1
+          break
+        fi
+  
+        let cnt++ || :
+        (set -x;: waiting for $pid to respond to sig: $sig;sleep $cnt)
+      done
+  
+      [[ ${fin:-} = 1 ]] && break
+  
+    done
+  
+    if [[ $fin != 1 ]] ;then
+      (set -x;kill -s kill $pid)
+    else
+      : $pid has been killed
+    fi
+  
+@
+
+
+1.6
+log
+@*** empty log message ***
+@
+text
+@d9 1
+a9 1
+#        (Also my be sourced for it's bash functions.)
+d113 1
+a113 1
+        sleep $cnt
+@
+
+
+1.5
+log
+@*** empty log message ***
+@
+text
+@d102 1
+a102 1
+      kill -s $sig $pid
+@
+
+
+1.4
+log
+@*** empty log message ***
+@
+text
+@d4 3
+a6 2
+# Synopsis: Progressively kill, finally using 'kill -s kill PID' if needed.
+#   Tested for cygwin and linux only.
+d39 1
+a39 1
+# This tool attempts to deal w/thoseCygwin processes that do not die quickly.
+a59 1
+
+a71 1
+    
+d74 1
+a74 1
+  # maybe logging can be eliminated at somepoint
+d78 1
+a78 1
+  echo "$psout" 
+a85 1
+
+@
+
+
+1.3
+log
+@*** empty log message ***
+@
+text
+@d3 34
+d38 4
+d52 7
+a58 1
+  if psout=$(command procps -o pid= -o comm= -p $pid);then
+@
+
+
+1.2
+log
+@*** empty log message ***
+@
+text
+@d1 3
+d8 1
+a8 2
+# tested for cygwin
+pidexists_and_notdefunct()
+d10 1
+a10 1
+  local psout
+a11 1
+  set -x
+d13 10
+a22 3
+  if psout=$(command procps -o pid= -o comm= -p $1);then
+    # : $psout
+    egrep -q ' <defunct>$' <<<$psout && return 1 || return 0
+d24 5
+a28 1
+    return $?
+d30 9
+d41 2
+a42 1
+_pid_still_running() { pidexists_and_notdefunct "$@@"; }
+d86 5
+@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@d1 1
+a1 2
+# # 16:10:05 Tue 121204 0j pty2 4388 w1 ~/_bin/targqmon
+# # S152463 ROD6140 $ command procps -p 2736
+@

@@ -1,0 +1,4224 @@
+#!/bin/env bash
+
+set -u
+# TBD not quite ready for 'set -u' -- might screw up _shaf
+
+# Functions have been collected in this file regardless of catagories, for the
+# convenience of having them in a single file.  As a result, an arbitary
+# 'package' was picked to contain this file.
+
+# ----------------------------------------------------------------------------
+# $Source:
+# /usr/local/7Rq/package/cur/file-2011.05.22/shar/lib/RCS/fileutils-misc.shinc._m4,v
+# $Date: 2013/12/09 22:20:25 $ GMT   $Revision: 1.3 $
+# Updated: _m4_date
+# ----------------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2013-2017 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+if [[ -z ${_29c:-${_c:-}} ]];then
+
+_29R_DIRDEF
+
+fi
+
+source ${_29lib:-$_lib}/corefunctions_interact_or_noninteract_shell.shinc
+
+# ======================================================================
+# functions
+# ======================================================================
+
+_dbd() {
+  _interact_or_script_funct
+  : days between dates
+  : _func_ok2unset_
+  echo -e "scale=1\n($(date --date "$1" +%s) - $(date --date "${2:-$(date)}" +%s))/3600/24"|bc -l;
+}
+
+_hbd() {
+  : --------------------------------------------------------------------
+  : Synopsis: hours between two dates.  Each date arg in any
+  : format GNU date recognizes.
+  : --------------------------------------------------------------------
+  _interact_or_script_funct
+  echo -e "scale=2\n($(date --date "$1" +%s) - $(date --date "${2:-$(date)}" +%s))/3600"|bc -l;
+}
+
+_ybd() {
+  : --------------------------------------------------------------------
+  : Synopsis: years between two dates.  Each date arg in any
+  : format GNU date recognizes.
+  : --------------------------------------------------------------------
+  _interact_or_script_funct
+  echo -e "scale=4\n($(date --date "$1" +%s) - $(date --date "${2:-$(date)}" +%s))/3600/24/365.25 + .5"|bc -lq
+}
+
+_editOrCat() {
+    _interact_or_script_funct
+    : If STDOUT redirected 'cat', else save to tmpfile and EDIT.
+
+    (
+        set -eu
+
+        if [[ ${1:-} == -c ]];then
+            shift
+            local comment=$1
+            shift
+        fi
+
+        if [[ -t 1 ]];then
+            : stdout is a terminal, start $EDITOR
+            local tmpf=$(mktemp /tmp/$FUNCNAME.${comment:+$comment.}XXXXXX)
+            chmod 755 $tmpf
+            cat > $tmpf
+
+            $EDITOR $tmpf
+            rm -f $tmpf
+            local tty=$(command \ps -o tty=  -p $$)
+            # stty sane erase ^H -F /dev/$tty
+            set -x
+            _sa
+        else
+            cat
+        fi
+    )
+    return
+
+    # TBD?: Alternate approach might use <( cat ).
+    : end '_editOrCat()'
+}
+
+_0v() {
+    _interact_or_script_funct
+    _editOrCat "$@"
+}
+
+__calc() {
+  _interact_or_script_funct
+  : Evaluate expression, and add to running total in shell var: _calcSum, echo that unless -q.
+  : -c == clear _calcSum
+  : -q == echo nothing, just update total
+  : -S == do not update total
+  : -s SCALE for 'bc'
+
+  [[ -z ${__calc_DEBUG:-} ]] || echo "$FUNCNAME: got [$*]" >&2
+
+  local opt_true=1 opt_char badOpt=
+  local OPT_s= OPT_S= OPT_c= OPT_q=
+  OPTIND=1
+  while getopts s:Scq opt_char
+  do
+    # save info in an "OPT_*" env var.
+    [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+      badOpt=1
+  done
+  shift $(( $OPTIND -1 ))
+
+  if [[ $# == 0 ]];then
+    echo $FUNCNAME:ERROR: no args given >&2
+    return 1
+  fi
+
+  [[ -z $badOpt ]] || { return 1 ; }
+
+  [[ -z $OPT_c ]]  || { _calcSum=; return 0; }
+
+  local bc_err=$(mktemp /tmp/$FUNCNAME.bc_err.XXXXX)
+
+  local results=$(
+    {
+    echo scale=${OPT_s:-3}
+    echo "$@" |tr -d \\n  # support '\n' in args for long lines
+    printf "\n"
+    } | bc -lq 2>$bc_err || { echo "$FUNCNAME:bc: retval=$?, when parsing [$*] " >&2; false; }
+  ) || return 1
+
+  if [[ -s $bc_err ]];then
+    echo "$FUNCNAME:bc had STDERR. bc args: [$*] " >&2
+    cat $bc_err >&2
+    return 1
+  fi
+
+  rm -f $bc_err
+
+  : 'Keep a running total in global var $_calcSum.'
+  if [[ -z $OPT_S ]] ;then
+     _calcSum=$( __calc -S ${_calcSum:-0} + $results )
+  fi
+
+  [[ -n $OPT_q ]] || echo $results
+}
+
+# TBD: wrapper function to show running total and comment
+
+addTo() {
+  _interact_or_script_funct
+  local totalVarName=$1 # Refers to a global var.
+
+  eval $totalVarName=$( eval _calc \${$totalVarName:-0} + $2 )
+}
+
+_sum()
+{
+  _interact_or_script_funct
+  : 'total stored in global env $_calcSum'
+  __calc -q "$@"
+}
+
+_rand_para() {
+  _interact_or_script_funct
+  : random space separated ASCII text
+  local min_chars=100
+  local max_chars=3000
+
+  local chars=$(( $min_chars + ( $RANDOM % $max_chars ) ))
+
+  dd_stderr=$(mktemp /tmp/$FUNCNAME.XXXXX)
+
+  local tmp
+  (
+  if tmp=$(strings  </dev/urandom |dd bs=$chars count=1 2> $dd_stderr);then
+    echo  "${tmp//$'\n'/ }" |fmt -w 90
+    rm -f $dd_stderr
+    exit 0
+  else
+    echo $FUNCNAME: ERROR >&2
+    cat $dd_stderr >&2
+    rm -f $dd_stderr
+    exit 1
+  fi
+  ) || return 1
+}
+
+_mk_pathname_test_tree() {
+  _interact_or_script_funct
+
+  (
+  set -eu
+  local tmpdir=$(mktemp -d ~/tmp/$FUNCNAME.XXXXX)
+  cd $tmpdir
+  for x in 1 2 3 ;do
+    dir=$(_rand_basename)
+    (set -x;mkdir ./"$dir")
+    cd "./$dir"
+    for y in 1 2 3 ;do
+      dir=$(_rand_basename)
+      (set -x;mkdir ./"$dir")
+      file=$(_rand_basename); date > "$file"
+
+      cd "./$dir"
+      for z in 1 2 3 ;do
+        dir=$(_rand_basename)
+        (set -x;mkdir ./"$dir")
+        file=$(_rand_basename); date > "$file"
+        cd "./$dir"
+      done
+    done
+  done
+  echo see: $tmpdir
+  )
+}
+
+_rand_basename() {
+  _interact_or_script_funct
+  : random ASCII text for file or dir creation with no slashes
+  local min_chars=10
+  local max_chars=38
+
+  local chars=$(( $min_chars + ( $RANDOM % $max_chars ) ))
+
+  dd_stderr=$(mktemp /tmp/$FUNCNAME.XXXXX)
+
+  local tmp
+  (
+  if tmp=$(strings  </dev/urandom |tr \\000-\\037 ' '| dd bs=$chars count=1 2> $dd_stderr);then
+    : remove slashes
+    tmp=${tmp//\/}
+    echo  "${tmp//$'\n'/ }"
+    rm -f $dd_stderr
+    exit 0
+  else
+    echo $FUNCNAME: ERROR >&2
+    cat $dd_stderr >&2
+    rm -f $dd_stderr
+    exit 1
+  fi
+  ) || return 1
+}
+
+_Rand_basename() {
+  _interact_or_script_funct
+  : wrapper function, mostly calls _rand_basename, sometimes calls BasenameTestData%report -r
+  local x=$(( $RANDOM % 5 ))
+  if [[ $x == 0 ]];then
+    BasenameTestData%report -r
+  else
+    _rand_basename
+  fi
+}
+
+wgrep() {
+    _interact_or_script_funct
+  : supports a global array 'wgrep_sw' used for egrep switches
+
+  local regex=$1
+  shift
+
+  local TMP=$(mktemp /tmp/$FUNCNAME.wget-out2.XXXXXXX)
+  local site wget_stat
+
+  for site in "$@"
+  do
+    if test -n "${wgrep_sw[*]:-}"
+    then
+      wget -O - "$site" 2>$TMP |egrep "${wgrep_sw[@]}" "$regex"
+      wget_stat=${PIPESTATUS[0]}
+    else
+      wget -O - "$site" 2>$TMP |egrep -i "$regex"
+      wget_stat=${PIPESTATUS[0]}
+    fi
+
+    if ! test "$wget_stat" = 0
+    then
+      {
+      echo -e "\nwget STDERR:"
+      sed -e 's~^~  ~' $TMP
+      echo
+      } >&2
+    fi
+  done
+}
+
+_podcast_feed_has_no_enclosure_mp3s_filter() {
+    _interact_or_script_funct
+    : :podcast check for enclosures:check RSS feed for media urls
+
+    while read -r URL;do
+        (
+        set -u
+        out=$( wgrep 'pubdate|\.mp3|<enclosure' "$URL" 2>&1 )
+        # { echo "[$out]"; echo [$URL]" ; } >&2
+
+        if ! enclosures=$(egrep -c '<enclosure' <<< "$out");then
+            echo "$URL"
+        fi
+        )
+    done
+}
+
+tee_or_cat_stdin() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    SYNOPSIS
+        ourname -o <tee|cat> [OPTIONS] [PATHNAME]...
+
+    OPTIONS
+        -h HEADLINES
+        -t TAILLINES
+        -a
+            Append
+
+    DESCRIPTION
+
+        Goal is to handle these types of actions:
+
+            cat >  foo
+            cat >> foo
+            tee    foo bar
+            tee -a foo bar
+            tee
+            head -4 > foo
+            head -4 >> foo
+            head -4 |tee    foo bar
+            head -4 |tee -a foo bar
+
+____eohd
+
+    local opt_true=1 opt_char= badOpt=
+    OPTIND=1
+      # OPTIND=1 for 2nd and subsequent getopt invocations; 1 at shell start
+
+    local OPT_o= OPT_a= OPT_t= OPT_h=
+    while getopts h:t:o:a opt_char                               # no leading : => normal getopts error reporting
+    do
+        # save info in an "OPT_*" env var.
+        [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+            badOpt=1
+    done
+    shift $(( $OPTIND -1 ))
+
+    # If badOpt:  If in function return 1, else exit 1:
+    [[ -z $badOpt ]] || { : help; return 1 &>/dev/null || exit 1; }
+
+    (
+        : set -x
+        if   [[ $OPT_o == cat  ]];then
+
+            if (( $# == 1 ));then
+                destfile=\"$1\"
+            else
+                echo $FUNCNAME:ERROR: Expecting a single pathname argument.  >&2
+                return 1
+            fi
+
+            ! [[ -n $OPT_h && $OPT_t ]] || {
+                echo $FUNCNAME:ERROR: Only one of -h or -t. >&2
+                return 1
+            }
+
+            [[ -n $OPT_a ]] && redir='>>' || redir='>'
+
+            if   [[ -n $OPT_h ]];then
+                eval head -$OPT_h $redir $destfile
+            elif [[ -n $OPT_t ]];then
+                eval tail -$OPT_t $redir $destfile
+            else
+                eval cat          $redir $destfile
+            fi
+
+            return
+
+        elif [[ $OPT_o == tee  ]];then
+
+            if   [[ -n $OPT_h ]];then
+                head -$OPT_h |tee ${OPT_a:+-a} "$@"
+            elif [[ -n $OPT_t ]];then
+                tail -$OPT_t |tee ${OPT_a:+-a} "$@"
+            else
+                              tee ${OPT_a:+-a} "$@"
+            fi
+
+            return
+        else
+            echo $FUNCNAME:ERROR: Either tee or cat must be specified via -o ACTION. >&2
+            return 1
+        fi
+    )
+
+    : end: 'tee_or_cat_stdin()'
+}
+
+ff() {
+    _interact_or_script_funct
+
+    (
+        set -eu
+
+        # TBD: one function for both ff and pb
+
+        : -L switch is removed and then passed on to '_getMyTmpDir'
+
+        if [[ ${1:-} == --help ]];then
+
+            sed -e 's~^    ~~' -e "s,ourname,$FUNCNAME,g" <<\____________eohd
+
+            SYNOPSIS
+                ourname [OPTIONS] [PATHNAME_TO_EXISTING_FILE]
+
+            DESCRIPTION
+                Convenience cut and paste tool. Type, edit, pipe to
+                new unique scratchfile, or display current scratchfile.
+
+            EXAMPLES
+                date|ourname                        date > $scratchfile # ( new $scratchfile ), pathname of $scratchfile shown on STDERR
+                seq 5|ourname -T                    seq 5|tee $scratchfile # ( new $scratchfile )
+                ourname                             cat > $scratchfile # reads STDIN from terminal ( new $scratchfile )
+                ourname >foo                        cat $scratchfile > foo
+
+                seq 5 |ourname -h REMOTEHOST
+                    # Results in new scratch file on REMOTEHOST.
+                ourname -h REMOTEHOST -- -c
+
+            OPTIONS
+
+                -c
+                        cat $scratchfile
+                        $scratchfile exists prior to running ourname.
+
+                -m
+                        Prepend left margin string $_ff_lmargin. Default is 4 spaces.
+                        Only active with -c.
+
+                -i COMMENT
+                        prepend COMMENT to $scratchfile basename
+
+                -l
+                        less $scratchfile
+                -n
+                        edit new $scratchfile
+                -S
+                        Do NOT create symlink if new scratch file created.
+                -nE
+                        new $scratchfile, echo *only* pathname
+                -P
+                        windows print           (cygwin only)
+
+                -e
+                        ed $scratchfile
+
+                -5
+                        tail -5 $scratchfile
+
+                -T
+                        'tee' to $scratchfile. Useful in pipe; STDOUT is same as STDIN.
+
+                -t TAIL_LINES
+                        TODO: remove/rendundant
+
+                +5
+                        head -5 $scratchfile
+
+                -H TOPLINES
+                        Show only the indicated TOPLINES number of lines.
+                        TODO: is this obsolete?
+
+                -v
+                        verbose/debug
+
+                -V
+                        show_scratchfile_pn() is terse, it only echos the pathname.
+
+                -a
+                        append to $scratchfile
+
+                -d PARENTDIR
+
+                -gc
+                        clipboard to new $scratchfile         (cygwin only)
+
+                -pc
+                        copy $scratchfile to clipboard    (cygwin only)
+
+                -w
+                        Show pathname.  Add in -V to show *only* pathname.
+
+                -W
+                        Show recent logs.
+
+                -R -- REMOPTS REMARGS
+                        Remote hostname is read from env var:
+                            ffUserAtRhost
+
+                        REMOPTS and ARGS are sent to a remote instance of ff
+
+                -h HOST -- REMOPTS REMARGS
+
+                -r
+                        use readline; read 1 line from STDIN, write new $scratchfile
+
+                -x
+                        Use "2v" script to send current "ff" file to vim.
+
+        FILES
+            ~/.${ourname}rc
+
+        ENV
+            ffUserAtRhost
+
+        EXAMPLES
+            ourname -wV
+                # Echo only pathname to current file.
+
+        TEST CASES
+
+            _shaf &&  (echo hi;sleep 1;set -x;rm -f $(set +x;ff -v -V <<< abc ) ) | ff -v
+
+____________eohd
+
+            return 0
+        fi
+
+        ourname=$FUNCNAME
+        ff_orig_args=("$@")
+
+        [[ -s ~/.${ourname}rc ]] && source ~/.${ourname}rc || :
+          : You may set ffUserAtRhost in rcfile.
+
+        # Special case not handled by getopts:
+        if [[ ${1:-} =~ ^-[0-9]+ ]];then
+            set -x
+            set -- -t ${1#-}
+            set +x
+        fi
+
+        local opt_true=1 opt_char
+        OPTIND=1
+            # OPTIND=1 for 2nd and subsequent getopt invocations; 1 at shell start
+
+        local OPT_T= OPT_n= OPT_p= OPT_e= OPT_w= OPT_W= OPT_r= OPT_R= OPT_g= OPT_p= OPT_h= OPT_P= OPT_c= OPT_x=
+        local OPT_l= OPT_L= OPT_E= OPT_i= OPT_t= OPT_m= OPT_V= OPT_H= OPT_a= OPT_S= OPT_s= OPT_v= OPT_d=
+        while getopts Tt:h:H:mcnwWrRg:p:elLEPi:VaSsvxd: opt_char               # no leading : => normal getopts error reporting
+        do
+            # save info in an "OPT_*" env var.
+            [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+                return 1 &>/dev/null
+        done
+        shift $(( $OPTIND -1 ))
+
+        if [[ -n $OPT_x ]];then
+            2v $( $FUNCNAME -wV )
+            return
+        fi
+
+        if [[ -n $OPT_h ]];then
+            ffUserAtRhost=$OPT_h
+            OPT_R=1
+        fi
+
+        local COLON_OR_NADA=:
+        [[ -z $OPT_v ]] || COLON_OR_NADA=
+
+        if [[ -n $OPT_s  && -z ${_ff_ignore_s_switch:-} ]];then
+
+            <<\____________eohd
+
+            Sponge.
+
+            This delays creation of scratch file.
+            Consider:
+
+            $ echo asdf|ff;(sleep 1;ff -c)|ff
+                # Second 'ff' will beat out first one creating an empty scratch file ...
+
+            # solution:
+            $ echo asdf|ff;(sleep 1;ff -c)|ff -s
+
+____________eohd
+
+            local tmpf=$(mktemp ~/tmp/$ourname.STDIN.XXX)
+            (
+                $COLON_OR_NADA set -x
+                : cat writing to ${tmpf}.
+                cat > $tmpf
+            )
+
+            _ff_ignore_s_switch=1 $ourname "${ff_orig_args[$@]}" < $tmpf
+            local retval=$?
+
+            unset ff_orig_args
+            (
+                $COLON_OR_NADA set -x
+                : dm:8klz
+                rm -f $tmpf
+            )
+            return $retval
+        fi
+
+        unset ff_orig_args
+
+        if [[ -n $OPT_R ]] ;then
+            : Under 'set -u' when $# == 0, fortunately $* is still defined, so 'set -u' does not cause error.
+            local todo=\'"scratchFile_ $*"\'
+            (set -x;ssh ${ffUserAtRhost:-localhost} bash -lc "$todo")
+            return
+        fi
+
+        local parPath
+        : parPath is parent dir pathname.
+        if [[ -z $OPT_d ]];then
+
+            parPath=$(
+                _getMyTmpDir $OPT_L
+                    : OPT_L takes no arg, it is obscure switch.  '  true; u _getMyTmpDir  '
+            )
+
+        elif [[ -d $OPT_d ]];then
+
+            parPath=$OPT_d
+
+        else
+            echo "$FUNCNAME:ERROR [$OPT_d] is not a directory." >&2
+            return 1
+        fi
+
+        local scratchfile_slink=$parPath/$ourname.txt
+        local scratchfile=$(canPath $scratchfile_slink)
+
+        mkNewScratchFile() {
+            : _func_ok2unset_ personal function
+            mkdir -p $parPath/_$ourname
+            local tmpf
+
+            if [[ -z $OPT_d ]];then
+                tmpf=$(mktemp $parPath/_$ourname/${OPT_i:+$OPT_i.}$(date '+%a%b%0e.%H%M').XXXXX)
+            else
+                tmpf=$(mktemp   $OPT_d/_$ourname.${OPT_i:+$OPT_i.}$(date '+%a%b%0e.%H%M').XXXXX)
+            fi
+
+            chmod a+r $tmpf
+
+            scratchfile=$tmpf
+            if [[ -z $OPT_S ]] ;then
+                command ln -Tsf $tmpf $scratchfile_slink
+            fi
+
+            if [[ -z $COLON_OR_NADA ]];then
+                : Debug/verbose.
+                (set -x;: $FUNCNAME; ls -ld  $tmpf $scratchfile_slink >&2)
+            fi
+        }
+
+        show_scratchfile_pn() {
+            : _func_ok2unset_ personal function
+
+            if [[ ! -n $OPT_V ]];then
+                printf '\007\007' >&2                               # ring bell / beep
+                tty >/dev/null || (set -x;hostname) >&2
+                if [[ -n $OPT_S ]];then
+                    ls -logh $scratchfile
+                else
+                    ls -logh $scratchfile $scratchfile_slink
+                fi >&2
+            else
+                : OPT_V
+                echo $(canPath $scratchfile)
+            fi
+        }
+
+        local tee= tee_or_cat=
+        if [[ -n $OPT_T ]];then
+            tee=1
+            tee_or_cat=tee
+        else
+            tee_or_cat=cat
+        fi
+
+        append2_scratchfile() {
+
+            [[ -n $COLON_OR_NADA ]] || ( set -x; : dm:ig1j ;  ls -l $scratchfile 2>&1)
+
+            tee_or_cat_stdin -o $tee_or_cat -a ${OPT_H:+-h $OPT_H} $scratchfile
+
+            # [[ -n $COLON_OR_NADA ]] || ( set -x; : dm:ce4z;  ls -l $scratchfile 2>&1 )
+
+            return
+            : :end 'append2_scratchfile()'
+        }
+
+        write2_scratchfile() {
+
+            mkNewScratchFile
+
+            tee_or_cat_stdin -o $tee_or_cat ${OPT_H:+-h $OPT_H} $scratchfile
+
+            return
+            : :end 'write2_scratchfile()'
+        }
+
+        if [[ ! -t 0  && -n $OPT_e ]];then
+            : STDIN not from TERM
+            [[ -n $OPT_a ]] || mkNewScratchFile
+
+            append2_scratchfile
+
+            $EDITOR $scratchfile
+
+            # fix up terminal:
+            local tty=$(command \ps -o tty=  -p $$);
+            stty sane erase ^H -F /dev/$tty;
+            return 0
+        fi
+
+        if [[ -n $OPT_n ]];then
+            if [[ $# == 1 ]] ;then
+                OPT_i=$1
+            fi
+            mkNewScratchFile
+            chmod 754 $scratchfile
+            if [[ -n $OPT_E ]] ;then
+                canPath $scratchfile
+            else
+                $EDITOR $scratchfile
+            fi
+            return 0
+        elif [[ -n $OPT_E ]] ;then
+            canPath $scratchfile
+            return 0
+        elif [[ -n $OPT_r ]];then
+
+            read -e -p '> ' line
+            [[ -n $OPT_a ]] || mkNewScratchFile
+            echo "$line" >> $scratchfile
+            return 0
+
+        elif [[ -n $OPT_e ]];then
+
+            $EDITOR $scratchfile
+            return 0
+
+        elif [[ -n $OPT_t ]];then
+
+            tail -$OPT_t $scratchfile
+            return 0
+
+        elif [[ -n $OPT_l ]];then
+
+            less_ $scratchfile
+            return 0
+
+        elif [[ ${1:-} =~ ^[+][0-9]+ ]];then
+
+            head -${1#+} $scratchfile
+            return 0
+
+        elif [[ $OPT_g == c ]] ; then
+
+            (
+                [[ -n $OPT_a ]] || mkNewScratchFile
+                set -x
+                cat /dev/clipboard >> $scratchfile
+                tail -3 $scratchfile
+            )
+            wc -lc $scratchfile
+            return 0
+
+        elif [[ $OPT_p == c ]] ; then
+
+            # copy $scratchfile to clipboard
+            echo u2d will filter $scratchfile and write to /dev/clipboard >&2
+            # (set -x;u2d < $scratchfile >/dev/clipboard ;wc -lc <  /dev/clipboard)
+                # above resulted in permission denied errors under XP after cygwin update in Dec 2013
+                # ex
+                    # $ date > /dev/clipboard
+                    # date: write error: Permission denied
+
+            local x
+            x=$(u2d < $scratchfile)
+            echo -n "$x" > /dev/clipboard
+            (set -x;wc -lc < /dev/clipboard)
+            return 0
+
+        elif [[ ${1:-} = - ]];then
+
+            [[ -n $OPT_a ]] || mkNewScratchFile
+
+            ( $COLON_OR_NADA set -x;: dm:0aul )
+            append2_scratchfile
+
+            show_scratchfile_pn
+
+            return 0
+
+        elif [[ -n $OPT_w ]];then
+
+            # show pathname
+            if [[ $OSTYPE = cygwin ]];then
+                NotEmptyFileWinPutclip "$scratchfile"
+            fi
+
+            show_scratchfile_pn
+
+            return 0
+
+        elif [[ -n $OPT_W ]];then
+            ( set -x; find $parPath/_$ourname -type f -mtime -14) |sf - |less
+            return 0
+
+        elif [[ -n $OPT_P ]];then
+
+            local MAX_PLINES=1500
+                : max lines for printing
+            if [[ ! -t 0 ]];then
+                [[ -n $OPT_a ]] || mkNewScratchFile
+
+                ( $COLON_OR_NADA set -x;: dm:7gez )
+                append2_scratchfile
+            fi
+
+            if [[ ! -s $scratchfile ]];then
+                echo $FUNCNAME: $scratchfile empty or absent >&2
+                return 1
+            fi
+
+            if [[ $OSTYPE = cygwin ]];then
+                local plines=$(echo $(wc -l < "$(cygpath -aw $scratchfile)" ))
+                if [[ $plines -le $MAX_PLINES ]];then
+                    ( set -x; notepad /p "$(cygpath -aw $scratchfile)" )
+                else
+                    echo $plines lines in $scratchfile: $plines greater than $MAX_PLINES >&2
+                fi
+            else
+                echo "'"$FUNCNAME" -P'" for cygwin only
+            fi
+            return 0
+
+        elif [[ -n $OPT_c ]];then
+
+            if [[ -n $OPT_m ]];then
+                : add margin
+                $FUNCNAME -c | sed -e "s~^~${_ff_lmargin:-    }~"
+            else
+                ([[ -n $OPT_V ]] || set -x;cat $scratchfile)
+            fi
+
+            return 0
+
+        elif [[ $# = 1 && -s $1 ]];then
+
+            OPT_i=$(_pathnameAsFilename "$1") mkNewScratchFile "$1"
+            ([[ -n $OPT_V ]] || set -x;command cp -f "$1" $scratchfile)
+
+            if [[ -n $OPT_V ]] ;then
+                canPath "$scratchfile"
+            else
+                $FUNCNAME -w
+            fi
+
+            return 0
+
+        elif [[ $# = 0 ]] ; then
+
+            if [[ -t 1 ]];then
+                : STDOUT, ie 1, is a terminal, ie not writing to pipe.
+                [[ -n $OPT_a ]] || mkNewScratchFile
+                if [[ -n $tee ]];then
+                    tee -a $scratchfile
+                    show_scratchfile_pn >&2
+                    return
+
+                else
+                    ( $COLON_OR_NADA set -x;: dm:lc4g )
+                    append2_scratchfile
+
+                    show_scratchfile_pn
+                    return
+                fi
+
+            elif [[ ! -t 1 && ! -t 0 ]]; then
+                # eg.: seq 3|ssh localhost bash -lc ff
+
+                write2_scratchfile
+
+                show_scratchfile_pn
+                return
+
+            else
+                # eg:  ff|cat
+                cat $scratchfile
+                return
+            fi
+
+        elif [[ $# = 1 ]] ; then
+            ls -ld "$1"
+            return 1
+        else
+            echo "$FUNCNAME:ERROR Not understood: [$*]" >&2
+            $ourname --help
+            return 1
+        fi
+    )
+    return
+
+    : end 'ff()'
+}
+
+scratchFile_() {
+  _interact_or_script_funct
+  ff "$@"
+}
+
+_pdf_explode() {
+    _interact_or_script_funct
+    : Get page count in the given pdf, then explode into 1 pdf per page.
+    : 'http://www.linuxjournal.com/content/tech-tip-extract-pages-pdf'
+    (
+        set -eu
+        local pdf=$1
+        pages=$(
+            set -- $(pdfinfo $pdf |grep Pages)
+            p=$2
+            if [[ $p =~ ^[0-9]+$ ]] ;then
+                echo $p
+                exit 0
+            else
+                echo "$FUNCNAME:ERROR: unable to get page count in [$pdf]" >&2
+                exit 1
+            fi
+        )
+
+        local stem=${pdf%.pdf}
+
+        for p in $(seq 1 $pages);do
+             page=$(printf '%02d' $p)
+             echo y|(set -x;gs -dSAFER -dBATCH -sOutputFile="${stem}_p$page.pdf" -dFirstPage=$p -dLastPage=$p -sDEVICE=pdfwrite $pdf)
+             echo
+        done
+    )
+}
+
+less_() {
+  _interact_or_script_funct
+  command less -I -j4 -x4 -X "$@"
+    : ' -I == IGNORE-CASE                                                       '
+    : ' -j4 == show 4 lines above search match                                  '
+    : ' -x4 == expand tabs to 4 spaces each (default is 8)                      '
+    : ' -S  == chop-long-lines (default is is to fold them; we *want* default)  '
+    : ' -X == do not clear screen on exit                                       '
+}
+
+_mpage() {
+    _interact_or_script_funct
+
+	<<\____eohd
+    -F                  Do not fold long lines.
+    -L LINESPERPAGE
+    -l                  Landscape mode.
+    -w WIDTH_IN_COLS
+    -n                  Omit mpage -P switch, output postscript to STOUT only.
+    -N                  Omit mpage -P switch, output pdf        to STOUT only.
+    -T                  No header.  Still pagenumbers and timestamp.
+    -f FONT
+    -P                  Do not use 'pr'.  Thus no page headers.
+    -x PagesPerSheet    Legal values are: 2, 4 or 8
+
+    Depends on script "fmtll".
+
+    Ex
+        _mpage  -PT 2016_dec_bill.txt
+            # No page numbers, no header, no timestamp, nothing added to doc.
+
+____eohd
+
+    _mpage_stdin() {
+
+        # assume STDIN
+        ([[ -n ${OPT_F:-} ]] && { cat; } || { fmtll -c $fmtll_width; } )|
+            MPAGE="$MPAGE ${OPT_L:+-L$OPT_L }-W$width" mpage \
+                ${pages_per_sheet:-} \
+                -F $font \
+                -h "${OPT_h:-STDIN}" \
+                ${OPT_l:+-l} \
+                $print_it
+
+        return
+
+        : end '_mpage_stdin()'
+    }
+
+    (
+
+    local fmtll_sep_len=4
+
+    # ==================================================
+    # parse commandline switches
+    # ==================================================
+    set -x
+    local opt_true=1 OPT_F OPT_L OPT_w OPT_h OPT_n= OPT_T= OPT_f= OPT_l= has_header= OPT_P= use_pr=1 OPT_x= OPT_N=
+    OPTIND=1
+      # OPTIND=1 for 2nd and subsequent getopt invocations; 1 at shell start
+
+    while getopts FL:w:h:nTf:lQPx:N opt_char
+    do
+       # save info in an "OPT_*" env var.
+       test "$opt_char" != \? && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" || return 1
+    done
+    shift $(expr $OPTIND - 1)
+    unset opt_true opt_char
+
+    width=${OPT_w:-105}
+    font=${OPT_f:-Courier-Bold}
+
+    local fmtll_width=$[$width -$fmtll_sep_len]
+        # Folding of long lines.
+
+    [[ -z $OPT_P ]] || use_pr=
+
+    local MPAGE="-o -M20r -m40l30r25bt -s4 -1 ${use_pr:+-p}"
+    : <<\____eohd
+        -o     Toggle  printing  of  outlines around each reduced page (default on).
+        -m50lr25bt => set "l" left and "r" margin to 50 points, bot and top to 25 points
+        -m50l25bt30r set bottom and top margin to 25, left margin to
+          50 and right margin to 30 points.
+        -s TABSTOP
+        -1 => 1 page/sheet; -s4 => 4 spaces/tabstop; -o => turn off border box outline
+        -p => pipe through 'pr'
+        -F FONT
+
+        -f => fold (but folding munges pagnation [bug!?], so I omit "-f")
+____eohd
+
+    if [[ -n $OPT_n ]];then
+
+        print_it=
+            # Output is STDOUT
+    else
+        print_it=-P
+    fi
+
+    if [[ -n $OPT_T ]];then
+        # Goal is page numbers w/o any header.
+        # w/out [-h " "] mpage swaps in a tempfile pathname (arrrgh!)
+        OPT_h=" "
+    fi
+
+    if [[ -n $OPT_x ]];then
+
+        : Pages per sheet mpage accepts -2 -4 or -8.
+        if ! [[ $OPT_x =~ ^(2|4|8)$ ]];then
+            echo $FUNCMAME:ERROR: -x takes 2,4 or 8 as arg. >&2
+            return 1
+        else
+            local pages_per_sheet=-$OPT_x
+        fi
+    fi
+
+    case $# in
+      0)
+
+      if [[ -z $OPT_N ]];then
+        _mpage_stdin
+      else
+        print_it=
+          # Want _mpage_stdin to send postscript to STDOUT.
+        _mpage_stdin | epstopdf --filter --exact
+            # pdf output
+      fi
+
+      return
+    ;;
+  esac
+
+  for file
+  do
+    (
+    set -u
+    # TBD - support some switches
+
+    file=$(eval echo $file)
+      # perform tilde expansion
+
+    if test -s "$file"
+    then
+      #fold -s -w $width $file |mpage -F $font
+      modtime=$(stat -c '%y' "$file" |sed -e 's~\..* ~ ~')
+      header="$(hostnameshort):$(canPath "$file")        $modtime"
+
+      ([[ -n ${OPT_F:-} ]] && { cat "$file"; } || { fmtll -c $fmtll_width < "$file"; } )|
+        MPAGE="$MPAGE ${OPT_L:+-L$OPT_L }-W$width" mpage \
+            ${pages_per_sheet:-} \
+            -F $font \
+            -h "$header" \
+            $print_it
+    else
+      echo $FUNCNAME:ERROR:file [$file] empty or gone >&2
+      return 1
+    fi
+    )
+  done
+  )
+
+  : end '_mpage()'
+}
+
+_cmd_pathname() {
+    _interact_or_script_funct
+    : --------------------------------------------------------------------
+    : SYNOPSIS: Look for each arg in CWD and PATH, and then echo pathname.
+    : --------------------------------------------------------------------
+    : TBD: give example where type -p runs
+    : _func_ok2unset_
+    local x path fail=
+    for x ;do
+        if [[ -e $x ]]; then
+            (. ${_29lib:-$_lib}/requote_args_using_xtrace.shinc; requote_args_using_xtrace "$x")
+        elif path=$(type -P "$x");then
+            (. ${_29lib:-$_lib}/requote_args_using_xtrace.shinc; requote_args_using_xtrace "$path")
+        else
+            echo "$FUNCNAME: [$x]" not a file in CWD nor PATH. >&2
+            fail=1
+        fi
+    done
+
+    [[ -z $fail ]] || return 1
+}
+
+_cmd_pathnames() {
+
+    _interact_or_script_funct
+    : Synopsis: Basenames or pathnames args converted to single null delimited string of pathnames.
+
+    (
+        __cmd_pathnames=()
+        for pn;do
+
+            pn=$(_cmd_pathname "$pn") || echo $FUNCNAME:skipping ... >&2
+
+            __cmd_pathnames=(
+                ${__cmd_pathnames[@]:+"${__cmd_pathnames[@]}"}
+                "$pn"
+            )
+
+        done
+
+        for pn in "${__cmd_pathnames[@]}";do
+            printf "$pn\000"
+        done
+
+        : <<\________eohd
+          ex __cmd_pathnames array changes are local to this subshell.
+            $ z=(q w);(echo ${z[*]};z=(a sd); echo ${z[*]} ); echo ${z[*]}
+            q w
+            a sd
+            q w
+________eohd
+
+    )
+    return
+
+    : end: _cmd_pathnames
+}
+
+mat() {
+     _interact_or_script_funct
+     : mhbuild style mime attachment email attachment
+     # very crude, just a start
+
+     (
+        set -eu
+        if [[ $1 == -t && $# == 3 ]];then
+            type=$2
+            shift 2
+        else
+            type=octet-stream
+        fi
+
+        file=$(_pn "$1")
+
+        bn=${file##*/}
+
+        echo "#application/$type;name="\"$bn\"" $file"
+            # $file may contain spaces - no need to quote or escape spaces
+     )
+}
+
+_maybe_ip4_addr() {
+    : :ip addr regex:regex
+    _interact_or_script_funct
+
+    (
+        set -eu
+        ip=$1
+        if [[ $ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]];then
+            return 0
+        else
+            echo "$FUNCNAME:ERROR:[$ip]" >&2
+            return 1
+        fi
+    )
+    return
+
+    : end '_maybe_ip4_addr()'
+}
+
+_dig_ip4_addr() {
+    : :dig:host:ip lookup:
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname FQDN
+
+    DESCRIPTION
+        Run
+            host -t A $FQDN
+        validate and parse output, echo IPADDRESS.
+
+____eohd
+
+    (
+        set -eu
+
+        _last_arg () {
+            (
+                last_arg_index=$(($# -1));
+                foo=("$@");
+                echo "${foo[$last_arg_index]}"
+            )
+        }
+
+        fqdn=$1
+        set -- $(host -t A $fqdn)
+        ip=$(_last_arg "$@")
+
+        if ! _maybe_ip4_addr "$ip";then
+            echo "ERROR:_maybe_ip4_addr failed to detect IP addr from: [host -t A $fqdn]." >&2
+            return 1
+        fi
+
+        echo "$ip"
+    )
+    return
+
+    : <<\____eohd
+    $ host -t A example.org
+    example.org has address 171.132.144.13
+____eohd
+
+    : end '_dig_ip4_addr()'
+}
+
+_ssh_port_open() {
+    : :host check:ssh port open:open port
+    _interact_or_script_funct
+    (
+        set -eu
+        host=$1
+        ip=$(_dig_ip4_addr $host)
+        (set -x;: "Checking /dev/tcp/$ip/22 for [$host].")
+        < /dev/tcp/$ip/22
+    )
+    return
+
+    : end '_ssh_port_open()'
+}
+
+_soa() {
+    _interact_or_script_funct
+
+    : SYNOPSIS: Given a domain, lookup SOA DNS servers, and try DNS lookups on each of these.
+    _interact_or_script_funct
+    (
+        set -eu
+
+        domain=$1
+
+        set -- $( command dig  $domain soa +short )
+
+        soa=$1
+
+        echo soa for $domain: $soa
+        echo
+
+        set -- $( command dig $soa +short)
+
+        dns_soa_servers=$*
+
+        echo DNS soa servers for $soa: $dns_soa_servers
+        echo
+
+        for h in $dns_soa_servers; do
+            (set -x; time dig @$h $domain +short)
+            echo
+        done
+    )
+}
+
+_man2ascii() {
+    :  man wrapper:display as ASCII
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname ARGS
+            All ARGS passed to "man".
+
+    DESCRIPTION
+        man -E ascii "$@" | col -bx
+
+        Opens vim, unless it detects output redirection.
+
+    EXAMPLES
+        ourname 5 crontab
+            # Last lines with vixie's email have utf8 chars when do man outside of this tool.
+        ourname   crontab
+
+____eohd
+
+    local man_content="$(
+
+        man -E ascii "$@" | col -bx
+
+    )"
+
+    [[ -n $man_content ]] || return 1
+
+    if [[ -t 1  && -t 0 ]] ; then
+        $EDITOR <( echo "$man_content" )
+    else
+        echo "$man_content"
+    fi
+
+    : :end '_man2ascii()'
+}
+
+_man2ascii_prev() {
+    :  man wrapper:display as ASCII
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname ARGS
+            All ARGS passed to "man".
+
+    DESCRIPTION
+        Runs 'man' with your arguments/switches, but with locale LANG=ASCII, other locale
+        settings at system default. This output is filtered through _toascii which uses iconv.
+
+    EXAMPLES
+        ourname 5 crontab
+        ourname   crontab
+
+____eohd
+
+
+    # local man_content="$(LANG=ASCII man "$@"|col -bx)"
+
+    local man_content="$(
+
+        eval "$(locale |perl -pe 's~LANG=.*~LANG=ASCII~;s~^~export ~;')"
+            : TODO: Simplify and justify why this is done.
+
+        man  -E ascii "$@" | col -bx
+
+    )"
+
+    # TBD: A better way?: http://codetheory.in/fixing-locale-warnings-notices-issues-on-linux-server-or-desktop/
+    #   study: locale-gen
+
+        # $ locale |perl -pe 's~LANG=.*~LANG=ASCII~;s~^~export ~;'
+        # export LANG=ASCII
+        # export LC_CTYPE="en_US.UTF-8"
+        # export LC_NUMERIC="en_US.UTF-8"
+        # export LC_TIME="en_US.UTF-8"
+        # export LC_COLLATE="en_US.UTF-8"
+        # export LC_MONETARY="en_US.UTF-8"
+        # export LC_MESSAGES="en_US.UTF-8"
+        # export LC_PAPER="en_US.UTF-8"
+        # export LC_NAME="en_US.UTF-8"
+        # export LC_ADDRESS="en_US.UTF-8"
+        # export LC_TELEPHONE="en_US.UTF-8"
+        # export LC_MEASUREMENT="en_US.UTF-8"
+        # export LC_IDENTIFICATION="en_US.UTF-8"
+        # export LC_ALL=
+
+    [[ -n $man_content ]] || return 1
+
+    if [[ -t 1  && -t 0 ]] ; then
+        $EDITOR <( echo "$man_content"|_toascii )
+            : Empirically shown '$man_content' may still have utf8 chars, hence the _toascii.
+            : ex: 'man remind'.
+    else
+        echo "$man_content" | _toascii
+    fi
+
+    : :end '_man2ascii()'
+}
+
+_mailsimple() {
+
+    _interact_or_script_funct
+    <<\____eohd
+    SYNOPSIS: generic simple mail client (wrapper) for multiple OSs
+
+    USAGE: $FUNCNAME [-s] -t TO_FIELD < BODY.TXT
+
+____eohd
+
+    local ourname=$FUNCNAME
+    local OPTCHAR SUBJECT TO opt_true=1
+    OPTIND=1
+      # a global var
+    while getopts :s:t: OPTCHAR
+     do
+        # Check for errors.
+        case $OPTCHAR in
+          \?) >&2 echo "Unexpected option(-$OPTARG)."
+              return 1
+              ;;
+           :) >&2 echo "Missing parameter for option(-$OPTARG)."
+              return 1
+              ;;
+        esac
+
+        # Record the info in an "OPT_*" env var.
+        eval OPT_${OPTCHAR}="\"${OPTARG:-$opt_true}\""
+     done
+
+     shift $(( $OPTIND -1 ))
+     unset opt_true OPTCHAR
+     OPTIND=1
+       # a global var
+
+     SUBJECT=${OPT_s:-<no subject>}
+     TO=${OPT_t:-}
+
+     if test -z "$TO" ; then
+       echo $ourname":$FUNCNAME:" empty To: field >&2
+       return 1
+     fi
+
+    ## body of msg is from STDIN
+
+    if [[ $OSTYPE =~ cygwin ]]; then
+        (echo -e "To: "$TO"\nSubject: "$SUBJECT"\n\n"; cat)|
+        /usr/sbin/ssmtp -t
+    elif type -p mail &> /dev/null;then
+        mail  -s "$SUBJECT" "$TO"
+    elif type -p mailx &> /dev/null;then
+        mailx -s "$SUBJECT" "$TO"
+    elif [[ -s /usr/lib/sendmail ]];then
+        (echo -e "To: "$TO"\nSubject: "$SUBJECT"\n\n"; cat)|
+        /usr/lib/sendmail -t
+    else
+        echo "$FUNCNAME: pls fix $FUNCNAME, or install mail or mailx or sendmail." >&2
+        return 1
+    fi
+
+    # end: _mailsimple
+}
+
+_ttys_OLD_toss_soon() {
+    _interact_or_script_funct
+    (
+        myid=$(id -u)
+
+        command ps --no-headers -U $myid -o tty |
+        perl -ne '
+            $z{$_}++ unless(m{\?|^tty});
+                # TBD: Lines w/^tty under Gnome are ttys pwned by root.
+
+            END {
+                if (%z) {
+                    foreach (sort keys %z) { chomp; print "/dev/$_ " ;} ;
+                    print "\n"
+                }
+                else {
+                    $?=1;
+                }
+            }'
+    )
+
+    # end: _ttys
+}
+
+_ttys() {
+    _interact_or_script_funct
+    (
+        set -eu
+        myid=$(id -u)
+
+        ttys=$(
+            command ps --no-headers -U $myid -o tty |
+            perl -ne '
+                $z{$_}++ unless(m{\?});
+
+                END {
+                    if (%z) {
+                        foreach (sort keys %z) { chomp; print "/dev/$_ " ;} ;
+                        print "\n"
+                    }
+                    else {
+                        $?=1;
+                    }
+                }'
+        )
+
+        find $ttys -user $(id -un)
+    )
+    return
+
+    : :end: '_ttys()'
+}
+
+_inarray() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname FINDSTRING "${ARRAYNAME[@]}"
+
+    DESCRIPTION
+        Searches bash array ARRAYNAME for any element w/value FINDSTRING.
+
+    CREDIT
+        Code from freenode #bash FAQ.
+
+    TAGS
+        :_is_in_array:_is_in_list:listgrep:array grep:grep array:_array_has_member
+
+____eohd
+
+    (
+        set -u +e
+        local n=$1 h
+        shift
+        for h; do
+            [[ $n = "$h" ]] && return
+        done
+        return 1
+    )
+    return
+
+    : end '_inarray()'
+}
+
+_pwall_longstable() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname < FILE_WITH_MSG
+        ourname -s
+
+    DESCRIPTION
+
+        Wall STDIN to ttys you own.
+
+        --
+        List of ttys to skip is in $skiplist.
+
+        To show or skip tty(s):
+
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ;                               cat $skiplist ) ###  show skiplist
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; tty             >> $skiplist; cat $skiplist ) ###  skip current
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; echo /dev/pts/3 >> $skiplist; cat $skiplist ) ###  skip specific
+
+____eohd
+
+    (
+        ttys=$(_ttys)
+        [[ -n $ttys ]] || { $FUNCNAME:WARNING: No ttys for user were found.; (set -x;w ); return 0; } >&2
+
+        : set -x
+        skiplist=~/.${FUNCNAME}_tty_skip
+        skip_ttys=( $( ! [[ -s $skiplist ]] || _rmcm $skiplist ) )
+
+        : "$FUNCNAME: From check for [$skiplist]: [${skip_ttys[*]}]"
+
+        ! [[ ${1:-} == -s ]] || return
+
+        msg=$(cat -)
+        for tty in $ttys;do
+
+            ! _inarray $tty "${skip_ttys[@]}" || continue
+
+            tty_no=${tty##*/}
+            # echo -n "$tty_no:" > $tty       #DEBUG
+
+            echo "$msg" > $tty
+                # 'Tried tee to multiple ttys but it resulted in triple-repeated msgs.'
+        done
+    )
+    return
+
+    : :end: '_pwall()'
+}
+
+_pwall() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [-f] < FILE_WITH_MSG
+        ourname -s
+
+    OPTIONS
+        -f
+            Ignore $allowlist and wall to all your ttys.
+
+    DESCRIPTION
+
+        Wall STDIN to ttys you own.
+
+        --
+        List of ttys to allow is in $allowlist.
+
+        To show or allow tty(s):
+
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ;                               cat $allowlist ) ###  show allowlist
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; tty             >> $allowlist; cat $allowlist ) ###  allow current
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; echo /dev/pts/3 >> $allowlist; cat $allowlist ) ###  allow specific
+
+____eohd
+
+    (
+        myttys=$(_ttys)
+        [[ -n $myttys ]] || { $FUNCNAME:WARNING: No ttys for user were found.; (set -x;w ); return 0; } >&2
+
+        : set -x
+
+        allowlist=~/.${FUNCNAME}_tty_allow
+
+        if [[ -s $allowlist ]];then
+            allow_ttys=( $(  _rmcm $allowlist ) )
+        fi
+        allow_ttys=${allow_ttys:-}
+
+        if [[ -z $allow_ttys ]];then
+            echo "$FUNCNAME: No ttys allowed to wall per: [$allowlist]" >&2
+            return 0
+        fi
+
+        : "$FUNCNAME: From check for [$allowlist]: [${allow_ttys[*]}]"
+
+        ! [[ ${1:-} == -s ]] || { echo "allow_ttys: [$allow_ttys]"; return; }
+
+        wall_to_ALL_myttys=
+        ! [[ ${1:-} == -f ]] || wall_to_ALL_myttys=1
+
+        msg=$(cat -)
+        : myttys: \[$myttys]
+        for tty in $myttys;do
+
+            : tty: \[$tty]
+            if [[ -z $wall_to_ALL_myttys ]];then
+                _inarray $tty "${allow_ttys[@]}" || continue
+            fi
+
+            #tty_no=${tty##*/}
+            # echo -n "$tty_no:" > $tty       #DEBUG
+
+            maxwait=6
+            timeout $maxwait echo "$msg" > $tty || echo "$FUNCNAME:WARNING: Gave up after trying for [$maxwait] sec to echo to [$tty]." >&2
+                # 'Tried tee to multiple ttys but it resulted in triple-repeated msgs.'
+
+            : Done with echo to tty: \[$tty]
+        done
+    )
+    return
+
+    : :end: '_pwall()'
+}
+
+_urxvth() {
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    # 16:52:43 Sun 161211 0j 4 2651 269/3000 w2 ~/.urxvt/ext
+    # loki rodmant $ lld *
+    + ls --color=auto --color=auto -ldrthAF clipboard keyboard-select url-select
+    lrwxrwxrwx. 1 rodmant crew 62 Oct 16 10:18 keyboard-select -> /usr/local/src/urxvt/perl/muennich/urxvt-perls/keyboard-select
+    lrwxrwxrwx. 1 rodmant crew 56 Oct 16 10:19 clipboard -> /usr/local/src/urxvt/perl/muennich/urxvt-perls/clipboard
+    lrwxrwxrwx. 1 rodmant crew 57 Oct 16 10:19 url-select -> /usr/local/src/urxvt/perl/muennich/urxvt-perls/url-select
+    --snip
+    $ grep perl:keyboard-select ~/.Xdefaults
+    URxvt.keysym.Shift-Control-C: perl:keyboard-select:activate
+
+    doc steps for ~/.urxvt/ext /usr/local/src/urxvt/perl/muennich/urxvt-perls/keyboard-select etc
+
+
+____eohd
+
+    return
+    : end '_urxvth()'
+}
+
+_datefor_daynamecount_in_mo() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [OPTION]...  WEEK_IN_MO_OFFSET DOWTARGET
+
+    DESCRIPTION
+        Echo date for 4th Sat in month...
+
+        DOWTARGET is either
+            0-6 <=> Sun-Sat
+            sun|mon|tue...
+
+        WEEK_IN_MO_OFFSET is 0-3; for weeks 1-4 in month
+
+        -m MONTH_NUM
+        -y YYYY
+
+    EXAMPLES
+
+        Date for 4th Sat:
+
+            $ ourname 0 sat
+            $ ourname 3 sat
+____eohd
+
+    (
+        set -eu
+        declare -A dayindexof
+        dayindexof[sun]=0
+        dayindexof[mon]=1
+        dayindexof[tue]=2
+        dayindexof[wed]=3
+        dayindexof[thu]=4
+        dayindexof[fri]=5
+        dayindexof[sat]=6
+
+        local opt_true=1 opt_char badOpt=
+        OPTIND=1
+
+        local OPT_m= OPT_y=
+        while getopts m:y: opt_char
+        do
+           # save info in an "OPT_*" env var.
+           [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+             badOpt=1
+        done
+        shift $(( $OPTIND -1 ))
+
+        # If badOpt:  If in function return 1, else exit 1:
+        [[ -z $badOpt ]] || { : ${FUNCNAME}_help; return 1;  }
+
+        month=${OPT_m:-$( date '+%m' )}
+        year=${OPT_y:-$( date '+%Y' )}
+
+        : Ensure \$dayname_target is a value 0-6.
+        dayname_target=${2,,}
+            # Convert to lowercase.
+
+        if [[ $dayname_target =~ [0-6] ]];then
+            :
+        else
+            dayname_target=${dayindexof[$dayname_target]}
+            [[ $dayname_target =~ [0-6] ]] || { echo $FUNCNAME:oops >&2; return 1; }
+        fi
+
+        wk_in_mo_offset=$1
+
+        dayofmon_for_1stdayoftarget_week=$(( 1 + 7 * $wk_in_mo_offset ))
+
+        date_for_1stdayoftarget_week="$month/$dayofmon_for_1stdayoftarget_week/$year"
+
+        dow_for_1stdayoftarget_week=$(date --date $date_for_1stdayoftarget_week '+%w')
+
+        days_offset_from_1stdayoftarget_week=$( _days_to_weekday $dow_for_1stdayoftarget_week $dayname_target )
+
+        date --date "$date_for_1stdayoftarget_week +$days_offset_from_1stdayoftarget_week days" '+%a %b %e %Y'
+
+    )
+
+    return
+    : end: '_datefor_daynamecount_in_mo()'
+}
+_wdc() {
+    _interact_or_script_funct
+    _datefor_daynamecount_in_mo "$@"
+   return
+}
+
+_dateisfresh() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname DATE_THAT_GNU_DATE_KNOWS
+
+    DESCRIPTION
+        Return 0 if DATE_THAT_GNU_DATE_KNOWS >= today_start_sec.
+
+____eohd
+
+    (
+        set -eu
+        date_wanted=$1
+        date_wanted_sec=$( date --date "$date_wanted" '+%s' )
+
+        today_start_sec=$( date --date 00:00          '+%s' )
+
+        set +e
+        (( date_wanted_sec >= today_start_sec ))
+    )
+
+    return
+    : end: '_dateisfresh()'
+}
+
+_days_to_weekday() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [DAYFROM] DAYTO
+
+        DAYFROM DAYTO are 0-6, as in Sun-Sat.
+        DAYFROM defaults to: date '+%w'.
+
+    DESCRIPTION
+        Echo days difference between DAYFROM and DAYTO; an integer >= 0 and <= 6.
+
+____eohd
+
+    (
+        set -eu
+        cycle=7
+
+        if (( $# == 1 ));then
+            set -- $(date '+%w') $1
+        fi
+
+        from=$1
+        to=$2
+
+        if    (( to   > cycle -1 ))      \
+           || (( from > cycle -1 ))      \
+           || (( to   < 0        ))      \
+           || (( from < 0        ))
+        then
+
+            echo "$FUNCNAME: Both DAYFROM DAYTO must be < $cycle and positive." >&2
+            return 1
+        fi
+
+        echo $(( ((to+7) - $from) % 7 ))
+    )
+
+    return
+    : end: '_days_to_weekday()'
+}
+
+groupsForUser() {
+    : List groups for user, 1 group per line.
+    _interact_or_script_funct
+    (
+    set -u
+    : This function has no dependency on bash errexit.
+    user=${1:-$(id -un)}
+    groups $user |
+        perl -ne '
+            use strict;
+            use warnings;
+            my ($groups, @groups, $count);
+            if(m{(?:^\w+\s+:\s)?((\S+\s)+$)}xms  ) {
+                @groups = split(/\s+/,$1);
+                $count = @groups;
+                printf "%s\n", join("\n",@groups);
+            };
+            END {
+                if ($count) {
+                    $? = 0;
+                }
+                else {
+                    print STDERR "'$FUNCNAME': ERROR no groups for user: '"$user"'\n";
+                    $?=1;
+                }
+            }
+        '
+    pstg=${PIPESTATUS[*]}; nospace_pstg=${pstg// }; (($nospace_pstg == 0)) || { echo "ERROR:$FUNCNAME:PIPESTATUS: $pstg"; exit 1; }
+    )
+    # end: groupsForUser
+}
+
+_user_is_in_group() {
+    : 'SYNOPSIS: $ourname [USER] GROUP'
+    _interact_or_script_funct
+    (
+    set -u
+    if   [[ $# == 2 ]]; then
+        user=$1 group=$2
+    elif [[ $# == 1 ]]; then
+        user=$(id -un)
+        group=$1
+    else
+        echo oops >&2
+        return 1
+    fi
+
+    export group=$group
+
+    groups $user |
+        perl -ne '
+            use strict;
+            use warnings;
+
+            BEGIN { our $group = $ENV{group} }
+
+            our $group;
+            my ($groups, @groups, $count);
+
+            if(m{(?:^\w+\s+:\s)?((\S+\s)+$)}xms  ) {
+                @groups = split(/\s+/,$1);
+            }
+
+            END {
+                if (@groups) {
+                    if ( grep { $_ eq $group } @groups ) {
+                        $?=0
+                    }
+                    else {
+                        $?=2
+                    }
+                }
+                else {
+                    print STDERR "'$FUNCNAME': ERROR no groups for user: '"$user"'\n";
+                    $?=1;
+                }
+            }
+        '
+    pstg=${PIPESTATUS[*]}; nospace_pstg=${pstg// }; (($nospace_pstg == 0)) ||
+        {
+            if [[ $nospace_pstg == 02 ]]; then
+                : User not in group
+            else
+                echo "ERROR:$FUNCNAME:PIPESTATUS: $pstg"
+            fi
+            return 1
+        }
+    )
+    # end _user_is_in_group
+}
+
+_ssh_privatekey_loaded_in_agent() {
+    _interact_or_script_funct
+    (
+        set -eu
+        private_key=$1
+        local fail=
+
+        # echo hi >&2; false # Works ok.
+
+        fingerprint=$(_ssh_md5_fingerprint_for_pub_key ${private_key}.pub ; ) \
+            || return 1
+            # Testing shows above 'return' required.
+
+        set -o pipefail
+        if ! _ls_ssh_key_fingerprints_in_keychain_agent|egrep -q "$fingerprint"
+        then
+            echo $FUNCNAME: $private_key not loaded >&2
+            fail=1
+        else
+            : $private_key LOADED in agent for your shell session - per: ssh-add -l.
+        fi
+        [[ -z $fail ]] || return 1
+
+    )
+    return
+
+    : 'end: _ssh_privatekey_loaded_in_agent()'
+}
+
+_ssh_agent_key_md5_fingerprints() {
+    _interact_or_script_funct
+
+    local tmpf=$(mktemp /tmp/$FUNCNAME.XXXXXX)
+    local  err=$(mktemp /tmp/$FUNCNAME.err.XXXXXX)
+
+    if ssh-add -E md5 -l > $tmpf 2> $err
+    then
+        : Newer version of ssh-add.
+        # Sample data:
+        #     $ ssh-add -E md5 -l
+        #     1024 MD5:1a:b1:47:13:03:02:c2:e5:a3:e3:b2:d1:64:f1:47:e3 jdoe-user-hm.id_rsa.pub (RSA)
+
+        perl -lne 'print $1 if(m{^\d+ MD5:([^ ]+)});' $tmpf
+    else
+        ssh-add -l |cut -d' ' -f2
+    fi
+
+    rm -f $tmpf $err
+
+    : 'end _ssh_agent_key_md5_fingerprints()'
+}
+
+_ls_ssh_key_fingerprints_in_keychain_agent() {
+    _interact_or_script_funct
+
+    local tmpf=$(mktemp /tmp/$FUNCNAME.XXXXXX)
+    local  err=$(mktemp /tmp/$FUNCNAME.err.XXXXXX)
+
+    if ssh-add -E md5 -l > $tmpf 2> $err
+    then
+        perl -lne '
+            if(m{^\d+ MD5:([^ ]+)}) { $ok=1 ; print $1 }
+
+            END { $? = 1 unless $ok }
+        ' $tmpf \
+        || return
+    else
+        : Older sh-add.
+        (
+            out=$(  set -o pipefail;
+                    ssh-add       -l   |cut -d' ' -f2)  \
+                || exit 1
+
+            [[ -n $out ]] || exit 1
+
+            echo "$out"
+        ) || \
+        return
+    fi
+    rm -f $tmpf $err
+    : 'end: _ls_ssh_key_fingerprints_in_keychain_agent()'
+}
+
+_ssh_md5_fingerprint_for_pub_key() {
+    _interact_or_script_funct
+
+    : Given publickey, echo back the MD5 fingerprint.
+    (
+    set -eu
+    pubkey=$1
+    if [[ ! -s $pubkey  && -s ~/.ssh/$pubkey ]];then
+        pubkey=~/.ssh/$pubkey
+    elif [[ ! -s $pubkey ]];then
+        echo "$FUNCNAME: [$pubkey] not valid." >&2
+        return 1
+    fi
+
+    local tmpf=$(mktemp /tmp/$FUNCNAME.XXXXXX)
+    local  err=$(mktemp /tmp/$FUNCNAME.err.XXXXXX)
+
+    if ssh-keygen -E md5 -lf "$pubkey" > $tmpf 2> $err
+    then
+        perl -lne 'print $1 if(m{^\d+ MD5:([^ ]+)});' $tmpf
+    else
+        : Older sh-keygen.
+        ssh-keygen        -lf "$pubkey"   |cut -d' ' -f2
+    fi
+
+    rm -f $tmpf $err
+
+    )
+    return
+
+    : end '_ssh_md5_fingerprint_for_pub_key()'
+}
+
+_enable_ssh_key_if_already_in_agent() {
+    _interact_or_script_funct
+
+    local rcfile=~/.${FUNCNAME}rc
+
+    if [[ $# == 0 && -s $rcfile ]];then
+        source $rcfile
+            : 'To set $privatekey.'
+    else
+        privatekey=${1:-}
+    fi
+
+    [[ -n ${privatekey:-} ]] || { echo $FUNCNAME: expecting exactly 1 arg: the private ssh key. >&2; return 1; }
+
+    source ~/.keychain/${HOSTNAME}-sh  || return 1
+
+    _ssh_privatekey_loaded_in_agent $privatekey
+}
+
+_pings_ok() {
+    : :host up:host alive:ping host
+    _interact_or_script_funct
+
+    (
+        set -eu
+        KEEP_PINGING_SECS=3
+        host=$1
+        if ! out=$(set -x;ping -w $KEEP_PINGING_SECS $host 2>&1);then
+            echo $FUNCNAME:ERROR:
+            echo "$out"
+            return 1
+        else
+            return 0
+        fi >&2
+    )
+    return
+
+    : end '_pings_ok()'
+}
+
+_ping_loss() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    handy example ping output
+        100 packets transmitted, 95 received, 5% packet loss, time 99097m
+____eohd
+
+    if   [[ $# == 0 ]];then
+        set -- -c 1 localhost
+    fi
+
+    if [[ $1 == -c ]];then
+
+        local count=$2
+        shift 2
+    fi
+
+    (
+        set -eu
+        host=${1:-localhost}
+        ping -c ${count:-100} -q $host |FUNCNAME=$FUNCNAME perl -ne '
+            BEGIN { our $FUNCNAME = $env{FUNCNAME} }
+
+            our $FUNCNAME;
+
+            # print;
+            if (m{(\d+)% packet loss,}){ $loss = $1 }
+
+            END {
+                if (length($loss)) {
+                    printf "%03d\n", $loss;
+                }
+                else {
+                    warn "$FUNCNAME:ERROR: could not read loss %";
+                    $?=1;
+                }
+            }
+        '
+    )
+    return
+
+    : 'end: _ping_loss()'
+}
+
+_run_many() {
+
+    _interact_or_script_funct
+    : <<\____eohd
+    Repeatedly run cmd iterating 1 arg at a time over args.  Exit w/success only if all cmds ok.
+
+    ex
+
+        $ _run_many wc -l --  /etc/passwd /etc/group
+        49 /etc/passwd
+        66 /etc/group
+
+    ex
+        $ _run_many echo a s  d f
+        a
+        s
+        d
+        f
+
+    ex
+        $ _run_many echo -- a s  d f
+        a
+        s
+        d
+        f
+
+____eohd
+
+    local arg sep='' retval=0
+
+    _PNW_after_sep_args=()
+        # 'PNW' == _pathname_wrapper
+        # bash arrays are global so add prefix _pathname_wrapper '_PNW' prefix.
+    _PNW_before_sep_args=()
+
+    for arg;do
+        #if [[ $arg == zz ]];then
+        if [[ $arg == -- ]];then
+            sep=1
+            continue
+        elif [[ -n $sep ]];then
+            _PNW_after_sep_args=(
+                ${_PNW_after_sep_args[@]:+"${_PNW_after_sep_args[@]}"}
+                "$arg"
+            )
+        else
+            _PNW_before_sep_args=(
+                ${_PNW_before_sep_args[@]:+"${_PNW_before_sep_args[@]}"}
+                "$arg"
+            )
+        fi
+    done
+
+    #argsshow "${_PNW_before_sep_args[@]:-}"
+    #echo
+    #argsshow "${_PNW_after_sep_args[@]:-}"
+
+    local cmd
+    if [[ -z ${_PNW_after_sep_args[@]:-} ]];then
+        : No switches, just pathname args.
+        set -- "${_PNW_before_sep_args[@]:-}"
+        cmd=$1
+        shift
+
+        for pn in "$@";do
+            "$cmd" "$pn" || retval=1
+        done
+    else
+        # Have switches.
+        set -- "${_PNW_after_sep_args[@]}"
+        for pn in "$@";do
+            "${_PNW_before_sep_args[@]}" "$pn" || retval=1
+        done
+    fi
+
+    unset _PNW_after_sep_args _PNW_before_sep_args
+    return $retval
+
+    : end '_run_many()'
+}
+
+_linessquashflat() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    Multiple lines to one line:
+
+        * Literal \ just before '\n' removed (typical escaped new lines as bash honors).
+        * Final \n removed.
+        * ALL WHITESPACE removed; yes all; ie no spaces between words.
+
+____eohd
+
+    perl -pe '
+        s{^\s*$}{}msg;
+            # Delete whitespace lines.
+        s{\/\n}{}msg;
+            # Combine escaped lines into a single line.
+        s{\s+}{}msg;
+            # Remove all whitespace.
+
+        # END { print "\n";}
+    '
+    return
+    : end: '_linessquashflat()'
+}
+
+_lines2line() {
+    _interact_or_script_funct
+    : deprecated name, get rid of this.
+    _linessquashflat "$@"
+    return
+}
+
+_kc_sh_file() {
+    _interact_or_script_funct
+    local _kc_sh_file=~/.keychain/${HOSTNAME}-sh
+    if [[ -s $_kc_sh_file ]];then
+        echo $_kc_sh_file
+        return 0
+    else
+        {
+            echo $FUNCNAME:ERROR:
+            (set -x;ls -log $_kc_sh_file)
+        } >&2
+        return 1
+    fi
+    : end '_kc_sh_file()'
+}
+
+_kc(){
+    _interact_or_script_funct
+
+    local rcfile=~/.${FUNCNAME}rc
+    : <<\____eohd
+    SYNOPSIS
+
+        ourname [SSH-KEY-NAME]...
+
+    DEFAULTS
+        keyname(s) set by rcfile
+
+    Ex contents of rcfile:
+        kc_args=jdoe-user-hm.id_rsa
+____eohd
+
+    set -x
+    [[ ! -s $rcfile ]] || source $rcfile
+
+    (( $# > 0 )) && set -- "$@" || set -- $kc_args
+
+    local oDISPLAY=${DISPLAY:-}
+    unset DISPLAY
+        # To prevent help from Xwindows password key manager.
+
+    : 'keychain if needed: will prompt for passphrase, start agent if required, and add key to agent.'
+    keychain "$@"  || { DISPLAY=$oDISPLAY; return 1; }
+
+    DISPLAY=$oDISPLAY
+
+    source ~/.keychain/${HOSTNAME}-sh || return 1
+
+    set +x
+
+    # local task="set -x;hostname;uptime"
+    # if ! command ssh -T -o StrictHostKeyChecking=no $(hostname)  <<< "$task"
+    # then
+    #    # Using 'localhost' above does not work for automounted home dirs.
+    #    : 'FAILED: command ssh -T -o StrictHostKeyChecking=no $(hostname)  <<< "$task"', where task is \[$task].
+    #    set +x
+    #    return 1
+    # fi
+
+    echo
+    local fail=
+    for key;do
+        fingerprint=$(_ssh_md5_fingerprint_for_pub_key ${key}.pub)
+        if ! _ls_ssh_key_fingerprints_in_keychain_agent|egrep -q "$fingerprint"
+        then
+            echo $key not loaded >&2
+            fail=1
+        else
+            echo \[$key] LOADED in agent for your shell session - per: ssh-add -l.
+        fi
+    done
+
+    [[ -z $fail ]] || return 1
+
+    : 'end _kc()'
+}
+
+__rcs_files_in_dir_depth1() {
+    _interact_or_script_funct
+
+    (
+        set -ue
+        dir=$1
+
+        find $dir/RCS -maxdepth 1 -name "*,v"|
+        while read -r f; do
+            echo "$f"
+
+            z=${f#*/RCS/}
+            # echo $f .. $z
+
+            src=${z%,v}
+            ! [[ -s $dir/$src ]] || echo "$dir/$src"
+        done
+    )
+
+    : end '__rcs_files_in_dir_depth1()'
+}
+
+_rcs_files_in_dir_depth1() {
+    _interact_or_script_funct
+    _run_many __rcs_files_in_dir_depth1 -- "$@"
+}
+
+PING() {
+    : originally for voip server testing.
+    _interact_or_script_funct
+
+    : <<\____eohd
+    Code adapted from http://wiki.voip.ms/article/Choosing_Server#Sample_Linux_Shell_Script
+
+    https://en.wikipedia.org/wiki/Ping_(networking_utility)
+    --snip
+
+    $ ping -c 3 -i 5 -q 8.8.8.8
+    PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+                                                                                                                                                                                                --- 8.8.8.8 ping statistics ---
+    3 packets transmitted, 3 received, 0% packet loss, time 10011ms
+    rtt min/avg/max/mdev = 1.851/3.551/6.941/2.397 ms
+
+
+    --snip
+    --https://www.danielstrading.com/education/technical-analysis-learning-center/moving-standard-deviation
+    Moving Standard Deviation
+    It is derived by calculating an ‘n’ time period Simple Moving Average of the data item. It then
+    sums the squares of the difference between the data item and its Moving Average over each of the
+    preceding ‘n’ time periods. Finally, it divides this sum by ‘n’ and calculates the square
+    root of this result.
+
+____eohd
+
+    (
+        set -u
+        if [[ ${1:-} == -c ]]; then
+            count=$2
+            shift 2
+        fi
+
+        if [[ $# == 0 ]];then
+            set -- 8.8.8.8
+        fi
+
+        echo Latency == Average ping delay.
+        echo Jitter == mdev or Moving Standard Deviation
+        echo
+
+        local host started=
+        for host
+        do
+            if [[ ! -n $started ]];then
+                echo "============================================"
+                printf "%-20s %7s %8s %6s\n" "Host       " "Latency" "Jitter" "Loss"
+                echo "============================================"
+                started=y
+            fi
+
+            (set -x;ping -c ${count:-6} -i 5 -q $host ) |
+            (
+                : -i 5 == Wait 5 sec between sending each packet.  Default is 1 sec.
+                : -q == quiet/non verbose
+                awk '/^PING / {host=$2}
+                    /packet loss/ {loss=$6}
+                    /min\/avg\/max/ {
+
+                        split($4,myS,"/")
+                        avg_rnd_trip_time = myS[2]
+                        mdev = myS[4]
+                        print;
+
+                        printf( "%-20s    %3.1f    %1.3f   %4s\n", host, avg_rnd_trip_time, mdev, loss)
+                    }
+                '
+            )
+            ping_rval=${PIPESTATUS[0]}
+
+            [[ $ping_rval == 0 ]] || echo $FUNCNAME: ping_rval: [$ping_rval].
+
+            echo
+
+        done
+    )
+    : end 'PING()'
+}
+
+_alert2wallspooldir_stable() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    spool alert wall files put in ~/tmp/alerts2wall
+
+    STDIN saved to tmpf.  Generate alert file name from 1st line of text.
+    Save tmpf to alert file.
+
+    OPTIONS
+        --static-filename
+        --suffix=.SUFFIXHERE
+            Only if --static-filename.
+
+____eohd
+
+    (
+        set -eu
+        msg=$( cat - )
+
+        staticname=
+        if [[ $* =~ --static-filename ]];then
+            staticname=1
+        fi
+
+        suffix=
+        if [[ $* =~ --suffix= ]];then
+            x=$*; x=${x#*=}; x=${x%% *}
+            suffix=$x
+        fi
+
+        spooldir=~/tmp/alerts2wall
+        mkdir -p $spooldir
+
+        filebasename_prefix=$(echo "$msg"|head -1 |_toascii |string2SafeFilename)
+
+        if [[ -z $staticname ]];then
+            msgfile=$(mktemp $spooldir/${filebasename_prefix:0:100}.XXXXX)
+            : mktemp has file length limit.
+        else
+            msgfile=$spooldir/$filebasename_prefix${suffix:-}
+        fi
+
+        echo "$msg" > $msgfile
+        ls -log $msgfile >&2
+    )
+    return
+
+    : end '_alert2wallspooldir()'
+}
+
+_alert2wallspooldir() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+
+    SYNOPSIS
+
+        ourname [OPTIONS] [ALERT2WALLSPOOLDIR]
+
+    DESCRIPTION
+
+        Generate alert file name from 1st line of STDIN text;
+        save STDIN to this file in ALERT2WALLSPOOLDIR.
+
+    OPTIONS
+        --static-filename
+        --suffix=.SUFFIXHERE
+            Only if --static-filename.
+
+    EXAMPLES
+
+    FILES
+        ALERT2WALLSPOOLDIR defaults to ~/tmp/alerts2wall/
+
+____eohd
+
+    (
+        TEMP=$(getopt -o z --longoptions 'static-filename,suffix:,filebasename-prefix:' --name $FUNCNAME -- "$@")
+
+        if [ $? -ne 0 ]; then
+            echo $FUNCNAME:'Terminating...' >&2
+            return 1
+        fi
+
+        #echo TEMP: "$TEMP"
+        eval set -- "$TEMP"
+        #echo TEMP: "$TEMP"
+        #argsshow "$@"
+
+        filebasename_prefix=
+        suffix=
+        staticname=
+
+        while true; do
+            case "$1" in
+                --filebasename-prefix)
+                    filebasename_prefix=$2
+                    shift 2
+                    continue
+                ;;
+                --suffix)
+                    suffix=$2
+                    shift 2
+                    continue
+                ;;
+                --static-filename)
+                    staticname=1
+                    shift
+                    continue
+                ;;
+                '--')
+                    shift
+                    break
+                ;;
+                *)
+                    echo $FUNCNAME:'Internal error!' >&2
+                    return 1
+                ;;
+            esac
+        done
+
+        # echo staticname: $staticname
+        # echo suffix: $suffix
+        # echo filebasename_prefix: $filebasename_prefix
+        # return
+
+        set -eu
+        msg=$( cat - )
+
+        spooldir=${1:-~/tmp/alerts2wall}
+        mkdir -p $spooldir
+
+        [[ -n $filebasename_prefix ]] ||
+            filebasename_prefix=$(echo "$msg"|head -1 |_toascii |string2SafeFilename)
+
+        # echo filebasename_prefix: $filebasename_prefix; return
+
+        if [[ -z $staticname ]];then
+            msgfile=$(mktemp $spooldir/${filebasename_prefix:0:100}.XXXXX)
+            : mktemp has file length limit.
+        else
+            msgfile=$spooldir/$filebasename_prefix${suffix:-}
+        fi
+
+        echo "$msg" > $msgfile
+        chmod +x $msgfile
+
+        ls -log $msgfile >&2
+    )
+    return
+
+    : end '_alert2wallspooldir()'
+}
+
+_msgshow_and_rm() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname MSG_SRCFILE > DESTFILE
+
+        DESTFILE [OPTIONS]
+
+    OPTIONS (for DESTFILE)
+        -d
+            Delete DESTFILE after cat of msg.
+        -a
+            Delete DESTFILE and MSG_SRCFILE after cat of msg.
+        -s
+            cat MSG_SRCFILE
+
+    DESCRIPTION
+        MSG_SRCFILE has arbitrary text.
+
+        ourname generates bash script STDOUT.  Script cats MSG_SRCFILE
+
+____eohd
+
+    (
+        set -eu
+        export srcfile=$1
+
+        sed 's:^        ::' <<\________eOhd |
+        #!/bin/bash
+        : 'cat message. Optionally delete self (-d) and parent source file (-a).'
+
+        cat <<_endofheredoc
+        _BODY_
+        _endofheredoc
+
+        set -eu
+        if   [[ ${1:-} == -d ]];then
+            echo
+            ( set -x; : rm SELF;             rm -f $0 )
+        elif [[ ${1:-} == -a ]];then
+            echo
+            ( set -x; : rm SELF and SRCFILE; rm -f $0 _srcfile_ )
+        elif [[ ${1:-} == -s ]];then
+            echo
+            ( set -x; : cat SRCFILE; cat _srcfile_ )
+        fi
+________eOhd
+        perl -ne '
+            BEGIN { our $srcfile = $ENV{srcfile}; }
+
+            our $srcfile;
+
+            use Cwd q{abs_path};
+            my $cur_dir = abs_path(".");
+
+            if (m{_BODY_}) {
+
+                open(my $fh, "<", $srcfile)
+                    or die "cur_dir: [$cur_dir]. Cannot open [$srcfile]: $!";
+
+                while( <$fh> ) {
+                    print;
+                }
+            }
+            else {
+                s/_srcfile_/$srcfile/;
+                print;
+            }
+        '
+    )
+
+    return
+    : end: '_msgshow_and_rm()'
+}
+
+msg_selfdelcode_add_2alert2wallspooldir() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname MSGFILE [OPTIONS__alert2wallspooldir]
+
+    DESCRIPTION
+        MSGFILE is arbitrary text file, with text message.
+        Self delete code added, then this new message is put in new file in alert2wallspooldir.
+
+____eohd
+
+    (
+        set -eu
+        export file=$( canPath "$1" )
+        shift
+
+        set -o pipefail
+        _msgshow_and_rm "$file" |
+            _alert2wallspooldir \
+                --filebasename-prefix=$(set -o pipefail;(head --bytes=50 "$file"  |_toascii |string2SafeFilename) || kill 0) \
+                "$@"
+    )
+
+    return
+    : end: 'msg_wselfdelcode_2alert2wallspooldir()'
+}
+
+
+# _basharray_saveas_files() {
+#     _interact_or_script_funct
+#
+#     : <<\____eohd
+#     SYNOPSIS
+#
+# ____eohd
+#
+#     (( $# > 0 )) || { echo $FUNCNAME:ERROR: At least 1 arg required. >&2; return 1; }
+#
+#     (
+#         set -e
+#         tmpd=$(mktemp -d ~/tmp/$FUNCNAME.XXXX)
+#
+#         i=0
+#         for arg in "$@";do
+#             d=$(printf "%03d" $i)
+#             memberfile=$tmpd/member$d
+#             echo -n "$arg" > $memberfile
+#             let i++ || :
+#         done
+#
+#         echo $tmpd
+#     )
+#
+#     : end '_basharray_saveas_files()'
+# }
+
+_find_pathnames_from_stdin() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    SYNOPSIS
+        ourname FIND_OPTIONS < LIST_OF_PATHNAMES
+
+____eohd
+
+    (
+        set -eu
+        find_args=( "$@" )
+
+        array_as_file=$(mktemp ~/tmp/$FUNCNAME.XXXXX)
+        declare -p find_args > $array_as_file
+            : Save the array definition find_args to file, to be sourced later in other shell.
+            : http://askubuntu.com/questions/295515/how-to-export-bash-arrays-any-workaround-tips
+        export array_as_file
+
+        : Process STDIN with xargs:
+        xargs bash -c '
+            source $array_as_file
+            # set -x
+            find "$@" "${find_args[@]}"
+        ' leftscript
+    )
+
+    : end '_find_pathnames_from_stdin()'
+}
+
+_bc_1expr() {
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    Does a single bc calulation using scale of 20
+    with default rounded-output-scale of 2.  Change scale with
+    OUT_SCALE env var.
+
+    ex
+
+        $ OUT_SCALE=2 _bc_1expr  .01 - .005
+        .01
+        $ OUT_SCALE=2 _bc_1expr  .01 - .00500001
+        0
+        $ OUT_SCALE=2 _bc_1expr  2/3
+        .67
+
+____eohd
+
+    local out_scale=${OUT_SCALE:-2}
+    local zeros i round_addend
+
+    for (( i=0; $i < $out_scale ;i += 1));do zeros+="0";done
+    round_addend=".${zeros}5"
+
+    command bc -lq <<____eohd
+
+        define p (a,b) {
+            return (e  ( l (a) * b ))
+        }
+
+        scale=20
+        out_scale=${OUT_SCALE:-2}
+
+        job = $*
+            # Above is your calculation.
+
+        job = job + $round_addend
+
+        scale = out_scale
+        job /= 1
+        job
+____eohd
+
+    return
+    : end: '_bc_1expr()'
+}
+
+_vimsettings_dump00() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    SYNOPSIS
+        Dump various vim settings to STDOUT.
+
+    TODO:
+        vim '+:redir! > '$vimout' |silent map|silent command|silent function|silent abbr|q'
+            # Fails due to 'silent command'; puts you in an interactive vim session.
+        Consider using 'expect'
+____eohd
+
+    (
+        set -e
+        vimout=$( mktemp ~/tmp/$FUNCNAME.XXXX )
+        vim '+:redir! > '$vimout' |silent map|silent function|silent abbr|q'
+        sort $vimout
+        rm -f $vimout
+    )
+    return
+    : end '_vimsettings_dump00()'
+}
+
+_find_sortedbytime() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    SYNOPSIS
+        Accepts list of pathnames on STDIN, or runs 'find' with your args.  Resulting
+        list of file pathnames is sorted by mod timestamp.
+
+    TIPS
+        info '(find.info)Time Directives'
+        info '(find.info) Time Components'
+
+____eohd
+
+
+    if ! [[ -t 0 ]]; then
+        : 'STDIN redirected away from terminal, we are in a pipe or simple "<" redirect.'
+        _find_pathnames_from_stdin "$@" -printf '%T@ %p\000'
+            # http://unix.stackexchange.com/questions/9247/how-to-list-files-sorted-by-modification-date-recursively-no-stat-command-avail
+    else
+        if (( $# == 0 ));then
+            set -- . -type f
+        fi
+
+        find "$@" -printf '%T@ %p\000'
+
+    fi | sort -z -k 1 -n | sed -z 's/^[^ ]* //' |xargs -0 -n1 echo
+    pstg=${PIPESTATUS[*]}
+
+    ((${pstg// } == 0)) || { echo "$ourname:ERROR:PIPESTATUS: $pstg" >&2 ; return 1; }
+
+    return
+
+    : end '_find_sortedbytime()'
+}
+
+_exp_int_list() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    ourname BASE REPS
+
+____eohd
+
+    (
+        set -eu
+        base=$1
+        reps=$2
+
+        Bc () {
+            {
+                echo 'define p (a,b) {
+                    return (e  ( l (a) * b ))
+                  }';
+                cat
+            } | bc -lq
+        }
+
+        for (( i = 0; i < $reps ;i++ ));do
+           echo "scale=30;x = p($base, $i); x += .5; scale=0 ;x/1" |Bc
+        done
+    )
+
+    return
+    : end: '_exp_int_list()'
+}
+
+_epoch_days() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    ourname [DATESPEC]
+
+    Returns an integer offset in days from start of UNIX epoch.
+
+____eohd
+
+    (
+        set -eu
+        if (( $# == 0 ));then
+            epochsec=$( date '+%s' )
+        else
+            epochsec=$( date --date "$1" '+%s' )
+        fi
+
+        set -o pipefail
+        echo  "x = $epochsec / 24 / 3600; x += .5;scale=0; x/1"|bc -l
+
+    )
+
+    return
+    : end: '_epoch_days()'
+}
+
+_anniversary_days_list() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [-m MAXDAYS] [-d GNU_DATE_SPEC]
+
+    DESCRIPTION
+
+        List all anniversary integers for today,
+        for "anniversary events" repeating every X-integery from two days up to MAXDAYS.
+        Anniversary integers are calculated using today's value for Unix epoch days.
+
+        Output is comma delimited integer list.
+
+        Search for 'max_days' to get MAXDAYS default.
+
+    EXAMPLES
+
+        $ _anniversary_days_list -d tomorrow
+        {02,03,06,09,18,27,54,81,109}
+
+____eohd
+
+    (
+
+        local opt_true=1 opt_char badOpt=
+        OPTIND=1
+
+        local OPT_m= OPT_d=
+        while getopts m:d: opt_char
+        do
+           # save info in an "OPT_*" env var.
+           [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+             badOpt=1
+        done
+        shift $(( $OPTIND -1 ))
+
+        # If badOpt:  If in function return 1, else exit 1:
+        [[ -z $badOpt ]] || { : ${FUNCNAME}_help; return 1;  }
+
+        max_days=${OPT_m:-125}
+        when=${OPT_d:-now}
+
+        set -eu
+
+        epoch_days=$(
+            echo  "x = $( date --date "$when" '+%s' ) / 24 / 3600; x += .5;scale=0; x/1"|bc -l
+        )
+
+        : echo epoch_days $epoch_days
+
+        out=
+        for (( i = 2; i < $max_days ;i++ ));do
+
+            x=$(( $epoch_days % $i ))
+
+            # echo $i $x
+
+            if (( $x == 0 ));then
+                out+=$(printf "%02d," $i)
+            fi
+        done
+
+        out=${out%,}
+
+        if [[ -n ${out:-} ]];then
+
+            if [[ $out =~ , ]];then
+                out={$out}
+            fi
+
+            echo $out
+            return
+        else
+            echo $FUNCNAME: No anniversary days. >&2
+            return 1
+        fi
+    )
+    return
+
+    : end: '_anniversary_days_list()'
+}
+
+_exptics() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    DESCRIPTION
+
+    ex:
+        # 18:46:37 Sun 170917 16j 3 1307 66/256 w2 ~/spool/alerts/exp
+        # epjdn rodmant $ ls
+        1.5,12,2017-9-10/
+
+____eohd
+
+    (
+        set -eu
+        ourname=${0##*/}
+
+        cd ~/spool/alerts/exp
+
+        oIFS=$IFS
+
+        for d in $(find . -maxdepth 1 -mindepth 1 -type d );do
+
+            d_orig=$d
+            echo "$ourname: Checking [$PWD/${d_orig#./}]" >&2
+
+            IFS=,
+            set -- $d
+
+            base=${1#./}
+            reps=$2
+            startdate=$3
+
+            today_int=$(_epoch_days)
+            startdate_int=$(_epoch_days $startdate)
+
+            day_offset=$(( $today_int - $startdate_int ))
+
+            days_by_num_schedule_list=$( _exp_int_list $base $reps )
+
+            IFS=$oIFS
+
+            if egrep -q "^${day_offset}\$" <<< "$days_by_num_schedule_list"
+            then
+                for file in $( find . $d_orig -maxdepth 1 -mindepth 1  -type f );do
+                    ( cat "$file"; echo From: $PWD/${file#./} ) |
+                    _alert2wallspooldir --static-filename
+                done
+            fi
+
+            echo >&2
+        done
+
+        return
+    )
+    : end: '_exptics()'
+}
+
+orig_hrcs() {
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    rcs diff history since $timespec.
+    Latest changes at EOF.
+
+    Ex:
+        ourname -t "200 days ago" foo
+
+____eohd
+
+    default_timespec="12 days ago"
+
+    case $1 in
+        -t)
+            local timespec=$2
+            shift 2
+        ;;
+        '')
+            echo "$FUNCNAME:ERROR: filename required" >&2
+            return 1
+        ;;
+        *)
+            local timespec=$default_timespec
+            #local timespec="4 days ago"
+            #local timespec="11 days ago"
+        ;;
+    esac
+
+    local file=$1
+
+    if ! [[ -f $file ]]
+    then
+        echo "$FUNCNAME:ERROR: [$file] not a file"
+        return 1
+    fi >&2
+
+    local bn=$(basename "$file")
+
+    (
+        cd "$(source ${_29lib:-$_lib}/basename.shinc; _stemdir "$file")" || return 1
+
+        if ! test -s "$bn,v" -o -s "RCS/$bn,v"
+        then
+            echo "$FUNCNAME:ERROR: $bn,v and RCS/$bn,v non-substantial" >&2
+            return 1
+        fi
+
+        local latest=$(date '+%b %d %Y' --date "now +1 day")
+            #$latest is 1 day into future
+        local oldest=$(date '+%b %d %Y' --date "$timespec")
+
+        # (rlog -d" $latest > $oldest " $bn| ${_29c:-${_c:-}}/rcs_history_show_01.ruf) 2>&1 | less ${WINDIR:++G1g}
+            # 'less' needs the +G1g in cygwin, else you get a 'hang'
+
+        (rlog -d" $latest > $oldest " $bn| ${_29c:-${_c:-}}/rcs_history_show_01.ruf)
+            # 2>&1 removed until they turn of rlog debugging
+            # less appears to cause issues in windows
+    )
+
+    : ':end: orig_hrcs()'
+}
+
+_rlog_revlistgrep() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname -c COUNT FILENAME
+
+    DESCRIPTION
+        Query for the COUNT (previous) rcs revision number for FILENAME, and
+        echo it to STDOUT.
+
+____eohd
+    (
+        set -eu
+        if [[ $1 == -c ]];then
+            count=$2
+            shift 2
+        else
+            count=12
+        fi
+
+        file=$1
+        set -o pipefail
+        command rlog $file |
+        perl -lne 'if (/^revision (.*)/) { $m++; if ($m == '"$count"') {print $1; exit} }'
+    )
+
+    return
+    : end: '_rlog_revlistgrep()'
+}
+
+hrcs() {
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    rcs diff history since $timespec.
+    Latest changes at EOF.
+
+    Ex:
+        ourname -t "200 days ago" foo
+
+    TODO:
+        rm ${_29c:-${_c:-}}/rcs_history_show_01.ruf)
+        delete orig_hrcs
+
+____eohd
+
+    default_timespec="200 days ago"
+
+    case $1 in
+        -t)
+            local timespec=$2
+            shift 2
+        ;;
+        '')
+            echo "$FUNCNAME:ERROR: filename required" >&2
+            return 1
+        ;;
+        *)
+            local timespec=$default_timespec
+            #local timespec="4 days ago"
+            #local timespec="11 days ago"
+        ;;
+    esac
+
+    local file=$1
+
+    if ! [[ -f $file ]]
+    then
+        echo "$FUNCNAME:ERROR: [$file] not a file"
+        return 1
+    fi >&2
+
+    local bn=$(basename "$file")
+
+    (
+        cd "$(source ${_29lib:-$_lib}/basename.shinc; _stemdir "$file")" || return 1
+
+        if ! test -s "$bn,v" -o -s "RCS/$bn,v"
+        then
+            echo "$FUNCNAME:ERROR: $bn,v and RCS/$bn,v non-substantial" >&2
+            return 1
+        fi
+
+        local latest=$(date '+%b %d %Y' --date "now +1 day")
+            #$latest is 1 day into future
+        local oldest=$(date '+%b %d %Y' --date "$timespec")
+
+        revisions=$(rlog -d" $latest > $oldest " $bn)
+        working_file=$file
+        # argsshow "$latest" "$oldest" "$revisions" $working_file > /tmp/1dta
+
+        echo "$revisions"|${CAT_OR_TAC:-cat} |
+        awk '
+            BEGIN {
+                _file="'"$working_file"'";
+                cat_or_tac = "'"${CAT_OR_TAC:-cat}"'";
+            }
+
+            /^revision / {
+                cnt++;
+                new_rev=$2;
+
+                if (cnt > 1) {
+                  job1 = sprintf ("rlog -r%s:%s %s 2>&1\n",old_rev,new_rev,_file)
+
+                  if ( cat_or_tac == "cat" ) {
+                    job2 = sprintf ("rcsdiff -w -u  -r%s -r%s %s 2>&1\n",new_rev,old_rev,_file)
+                  }
+                  else {
+                    job2 = sprintf ("rcsdiff -w -u  -r%s -r%s %s 2>&1\n",old_rev,new_rev,_file)
+                    # -w => ignore all whitespace
+                    # -u => "unified context output"
+                  }
+
+                  # system(job1);
+                    # rlog
+                  system(job2);
+                    # rcsdiff -w -u
+                  # printf "###################################################################################################\n\n"
+                }
+
+              old_rev = new_rev;
+            }
+        ' |egrep -v '^(retrieving revision|RCS file: )'
+    )
+
+    : ':end: hrcs()'
+}
+
+_Internet_ip_connectivity_up() {
+
+    _interact_or_script_funct
+    : just one 64 byte packet
+
+    : <<\____eohd
+    http://superuser.com/questions/621870/test-if-a-port-on-a-remote-system-is-reachable-without-telnet
+____eohd
+
+    (
+        TIMEFORMAT="real: %0lR"
+        # echo $FUNCNAME: 'Will run: time < /dev/tcp/8.8.8.8/53' >&2
+        echo $FUNCNAME: 'Will run: timeout 20 true < /dev/tcp/8.8.8.8/53' >&2
+        time bash -c 'timeout 20 true < /dev/tcp/8.8.8.8/53'
+    )
+    return
+
+    : :end '_Internet_ip_connectivity_up()'
+}
+
+_dns_resolver_chk_by_rev_lkup_of_well_known_ip() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    $ dig -x 8.8.8.8 +short
+    + command dig +noquestion +noadditional +noauthority +nostats +nocomments +identify -x 8.8.8.8 +short
+    + dig +noquestion +noadditional +noauthority +nostats +nocomments +identify -x 8.8.8.8 +short
+    google-public-dns-a.google.com. from server 192.168.1.254 in 38 ms.
+
+____eohd
+
+    if _Internet_ip_connectivity_up;then
+        echo Internet_ip_connectivity_up SUCCEEDED
+        echo
+    else
+        echo Internet_ip_connectivity_up FAILED
+        return 1
+    fi
+
+    echo $FUNCNAME:
+    local WELL_KNOWN_IP=8.8.8.8
+    ( set -x;command dig @8.8.8.8 +noquestion +noadditional +noauthority +nostats +nocomments +identify -x $WELL_KNOWN_IP +short )|
+    perl -ne '
+        if( m{
+                (((\w|-)+\.)+\s)+       # server domains, as in a.gtld-servers.net. nstld.verisign-grs.com.
+                from\s
+                server\s
+                \S+\s                   # Resolver IP
+                in\s
+                \d+\s
+                ms\.
+            }msgx
+        ) {
+            print STDERR "GOOD: $_";
+            $ok = 1;
+        }
+        else {
+            print STDERR "NOT UNDERSTOOD:[$_].\n"
+        }
+
+        END { $?=1 unless($ok); }
+    '
+    return $?
+
+    : end '_dns_resolver_chk_by_rev_lkup_of_well_known_ip()'
+}
+
+_dnsdefaultresolvertest() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    DESCRIPTION
+
+        Test local DNS resolver: do forward "A record" lookup for a well known host.
+
+____eohd
+
+    (
+        set -eu
+        fqdn=$( command dig @8.8.8.8 +noquestion +noadditional +noauthority +nostats +nocomments +noidentify -x 8.8.8.8  +short )
+        set -x
+        command         dig          +noquestion +noadditional +noauthority +nostats +nocomments +identify "$fqdn" A +short
+    )
+    (( $? == 0 )) || return 1
+
+    echo
+    return
+    : end: '_dnsdefaultresolvertest()'
+}
+
+_iup() {
+    _interact_or_script_funct
+    : See '_idownh()'.
+
+    local logdir=${_29lg:-$_lg}
+
+    [[ -n $logdir ]] || { echo $FUNCNAME: oops >&2; return 1; }
+
+    logdir=$logdir/lj/$FUNCNAME
+    mkdir -p $logdir/$FUNCNAME
+
+    local log=$logdir/log
+
+    (
+        date
+        _dns_resolver_chk_by_rev_lkup_of_well_known_ip
+        retval=$?
+
+        echo
+
+        exit $retval
+    ) 2>&1 |(set -x;tee -a $log)
+    (( ${PIPESTATUS[0]} == 0 )) || return 1
+
+    _dnsdefaultresolvertest
+    (( $? == 0 )) || return 1
+
+    echo $FUNCNAME: GOOD.
+    return
+
+    : :end '_iup()'
+}
+
+_qarg() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    DESCRIPTION
+
+    Take $1 and use the single quote metaquoting approach to convert so can save to file.
+    If results instead are saved to var $foo, then must enclose $foo in double
+    quotes to preserve whitespace.
+
+    Key work done: Entire string grouped as single argument, by starting it with a single quote.
+    Single quotes in $1 are metaquoted.
+
+    EXAMPLE
+
+        $ read -r  z
+        a    s d ' ll" \x '
+        $ echo echo "$(_qarg "$z")" |bash
+        a    s d ' ll" \x '
+        --snip
+        $ foo="$(_qarg "$z")"
+        $ echo "$foo"
+        'a    s d '\'' ll" \x '\'
+        $ eval echo "$foo"
+        a    s d ' ll" \x '
+
+____eohd
+
+    (
+        set -u
+        echo "$1"|perl -ne '
+            my $i;
+            my $c_is_047;
+            my $is_lastchar;
+            my $is_firstchar;
+
+            # Assume prepend $sq.
+
+            my $sq =     "\047";
+            my $end_qblk = "\047";
+            my $start_qblk = "\047";
+            my $bs = "\134";
+            my $bs_sq = "$bs$sq";
+
+            $line = $_;
+            chomp $line;
+            my $len = length $line;
+
+            my $in_qtblk = 1;
+            for ($i = 0; $i <= $len -1; $i++) {
+
+                my $c =  substr $line, $i, 1;
+                # print STDERR "i: $i c: $c\n";
+
+                $c_is_047 = $c eq "\047";
+
+                $is_lastchar  =  ( $i == $len -1 );
+                $is_firstchar =  ( $i == 0 );
+
+                if ($is_firstchar ) {
+                    # String quoted at or just after 1st character.
+
+                    if ( $c_is_047 ) {
+                            print $bs_sq . $start_qblk;
+                        }
+                        else {
+                            print          $start_qblk . $c;
+                        }
+                    next;
+                }
+
+                if ($is_lastchar ) {
+                    if ( $c_is_047 ) {
+                        if ( $in_qtblk ) {
+                            #print STDERR "ghWe\n";
+                            print $end_qblk . $bs_sq ;
+                            next;
+                        }
+                        else {
+                            #print STDERR "lswia\n";
+                            print             $bs_sq ;
+                            next;
+                        }
+                    }
+                    else {
+                        if ($in_qtblk ) {
+                            #print STDERR "skffl\n";
+                            print               $c . $end_qblk;
+                            next;
+                        }
+                        else {
+                            #print STDERR "GJGHj\n";
+                            print $start_qblk . $c . $end_qblk;
+                            next;
+                        }
+                    }
+                }
+
+                # Not last char.
+                if ( $c_is_047 ) {
+                    if ( $in_qtblk ) {
+                            # print STDERR "xcghww\n";
+                        print $end_qblk . $bs_sq ;
+                        $in_qtblk = 0;
+                        next;
+                    }
+                    else {
+                            # print STDERR "dkfw\n";
+                        print             $bs_sq ;
+                        next;
+                    }
+                }
+                else {
+                    if ($in_qtblk ) {
+                            #print STDERR "jkshkszgh\n";
+                        print               $c;
+                        next;
+                    }
+                    else {
+                        #print STDERR "gjghj\n";
+                        print $start_qblk . $c;
+                        $in_qtblk = 1;
+                        next;
+                    }
+                }
+            }
+
+            print  "\n" ;
+        '
+    )
+
+    return
+    : end: '_qarg()'
+}
+
+_send() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+
+        ourname [ARGS]
+
+    DESCRIPTION
+
+        Save STDIN to temp file STDIN_TMPF, run nmh 'send' as in
+
+            send [ARGS] STDIN_TMPF
+
+____eohd
+
+    (
+        if ! command type -a send > /dev/null 2>&1 ;then
+            source ~/iBASHrc/profile.d/for/nmh/x/x/PATH_SUP-nmh.shinc
+            export "PATH=${PATH}:$PATH_SUP"
+            command type -a send > /dev/null
+        fi
+
+        stdin2tmpf send
+    )
+
+    return
+    : end: '_send()'
+}
+
+_emailsend_after_m4bld() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+
+        ourname -d MSGDIR -m MSGBASENAME -a MAXDAYS_AGE_OF_MSG
+
+    DESCRIPTION
+
+        If MSGDIR/MSGBASENAME._m4x is too old, fail.
+        MSGBASENAME is built from MSGDIR/MSGBASENAME._m4x.  If built ok,
+        then send email using: mdraft MSGDIR/MSGBASENAME.
+
+____eohd
+
+    (
+        set -eu
+
+        OPT_d=
+        OPT_m=
+        OPT_a=
+
+        local opt_true=1 opt_char badOpt=
+        OPTIND=1
+
+        local OPT_d=
+        while getopts d:m:a: opt_char
+        do
+           # save info in an "OPT_*" env var.
+           [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+             badOpt=1
+        done
+        shift $(( $OPTIND -1 ))
+
+        # If badOpt:  If in function return 1, else exit 1:
+        [[ -z $badOpt ]] || { : ${FUNCNAME}_help; return 1;  }
+
+        ##
+        set -x
+        cd "$OPT_d"
+
+        MSG_bn=$OPT_m
+        MSG_SRC=./$MSG_bn._m4x
+
+        [[ -s $MSG_SRC ]] || { echo $FUNCNAME:ERROR: [$MSG_SRC] is empty or missing. >&2; return 1; }
+
+        maxage_in_days=$OPT_a
+        fresh_MSG_SRC=$( find $MSG_SRC -mtime -$maxage_in_days )
+
+        if [[ -z $fresh_MSG_SRC ]];then
+            echo $FUNCNAME:ERROR: is older than $maxage_in_days days. >&2
+            ls -log $MSG_SRC
+            return 1
+        fi
+
+        ## build new msg
+
+        _m4_show_stderr=yes _make_w_mynah_pattern_rules ./$MSG_bn
+
+        ## Send
+
+        mdraft ./$MSG_bn
+
+    )
+    return
+
+    : end: '_emailsend_after_m4bld()'
+}
+
+_pdates() {
+
+    _interact_or_script_funct       :_pre_dates
+
+    <<\____eohd
+
+    DESCRIPTION
+        generate a series of dates to drive tickler email for EVENT warning
+        As in events like upgrades, account cancellations ...
+
+    SYNOPSIS
+        $ourname [-v] DAYOFFSET1 DAYOFFSET2 DAYOFFSET3...
+
+    EXAMPLES
+
+        $ _pdates -v 5 8 2 1
+        000 016  Mon Feb 12 08:00:00 CST 2018
+        005 011  Sat Feb 17 08:00:00 CST 2018
+        013 003  Sun Feb 25 08:00:00 CST 2018
+        015 001  Tue Feb 27 08:00:00 CST 2018
+        event_date: Wed 2018-02-28
+        $ _pdates  5 8 2 1
+        08:00 02/12/2018
+        08:00 02/17/2018
+        08:00 02/25/2018
+        08:00 02/27/2018
+
+
+    NOTES
+        * 1st date is tomorrow == addr 0, or offset 0
+        * subsequent dates are offset from each other per the args
+        * event date is not specified, but derived
+
+____eohd
+
+    if test $# = 0
+    then
+        set -x
+        : Defaulting
+        set -- -v 5 8 2 1
+        set +x
+    fi
+
+    if [[ ${1:-} == -v ]];then
+        shift
+        local verbose=1
+    fi
+
+    if [[ $# -gt 0 ]]
+    then
+        # reverse order of args
+        local y
+        for x
+        do
+            y="$x${y:+ $y}"
+        done
+
+        set -- $y
+    fi
+
+    # Now (after reversal): args are
+    # successive day-offsets of reminder-dates from event-done-date.
+    # 1st offset listed is nearest the event date.
+
+    local x=0 total_delay_days=0 offset=0 extra_day_shift=1
+    local HHMM_time=8am
+    for x; do
+        let total_delay_days+=$x
+    done
+
+    event_date=$(date --date "now +$total_delay_days days +$extra_day_shift days" "+%a %F")
+        # '+ $extra_day_shift days' ensures that earliest date is in future
+
+    (
+        local since_start
+        test -n "${verbose-}" && echo event_date: $event_date
+
+        date -d "$HHMM_time $event_date" "+%R %m/%d/%Y"
+
+        for x
+        do
+            let offset+=$x
+            #echo offset: $offset
+
+            if ! test -n "${verbose-}"
+            then
+                date -d "$HHMM_time $event_date -$offset days" "+%R %m/%d/%Y"
+                    # above date output format tested to work w/linux 'at' command
+                    # ( intended to work w/linux 'at' command )
+            else
+                since_start=$[total_delay_days - $offset]
+                printf "%03d %03d  %s\n" \
+                    "$since_start" \
+                    "$offset" \
+                    "$(date -d "$HHMM_time $event_date -$offset days")"
+                    # for testing only/ what ifing - shows day of week
+            fi
+        done
+
+    ) | tac
+    return
+
+    : end '_pdates()'
+}
+
+_heredoc_grep() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [-d DELIM] < STDIN
+
+    DESCRIPTION
+
+        Filter to show only the contents of here doc constructs.
+
+        Uses perl range construct; and _rangrep().
+
+____eohd
+
+    (
+        set -eu
+        if [[ $# == 2 && $1 == -d && -n $2 ]];then
+            delim=$2
+            shift 2
+        else
+            delim=____eohd
+        fi
+
+        set -o pipefail
+        _rangrep '\<\<'  "^$delim" |sed 's/^    //'
+    )
+
+    return
+    : end: '_heredoc_grep()'
+}
+
+_make_w_mynah_pattern_rules() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    SYNTAX
+        ourname [MAKETARGETS]
+
+    DESCRIPTION
+
+        'mynah_pattern_rules' refers to the make pattern rules in makefile_29r_suffix_rules.inc.
+        'mynah' is just an arbitrary name.
+
+    FILES
+        less $_lib/{makefile_29r,makefile_29r_suffix_rules.inc,_29r_sh.m4}
+            # %._m4 rule reads $(_29lib)/_29r_sh.m4
+
+____eohd
+
+    (set -x; command make --no-builtin-rules -f  ${_29lib:-$_lib}/makefile_29r "$@" )
+    return
+
+    : 'end: _make_w_mynah_pattern_rules()'
+}
+
+_screen_number() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNTAX
+        ourname
+
+    DESCRIPTION
+
+        Output is 2 : delimted fields: NUMBER TITLE
+
+    NOTES
+
+        Handy example data:
+            $ screen -Q number
+            2 (main)
+____eohd
+
+    (
+        set -eu
+        set -o pipefail
+        screen -Q number |perl -ne '
+            if (
+                    m{
+                        ^
+                        (\d+)
+                        \s+
+                        \((.*)\)
+                        $
+                    }msgx
+            ) {
+                $count++;
+                my $num = $1;
+                my $title = $2;
+                $title =~ s/\s+/_/g;
+
+                print "$num:$title\n";
+            }
+            END { $? = 1 unless ($count == 1); }
+        '
+    )
+
+    return
+    : end: '_screen_number()'
+}
+
+_fullname_email_to_mailinglist() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    :mail list:mail blast
+    DESCRIPTION
+
+____eohd
+
+    perl -ne '
+        chomp;
+        ($name, $email) = split(/\|/);
+
+        if($name){
+            printf ( qq{"%s" <%s>\n}, $name, $email) }
+        else {
+            print "$email\n"
+        };'
+
+    return
+    : end: '_fullname_email_to_mailinglist()'
+}
+
+_eolfix() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    DESCRIPTION
+        Filter to delete trailing whitespace.
+        Side effect: whitespace only lines, become empty lines.
+
+____eohd
+
+    perl -pe 's{[\t\040]+$}{};'
+
+    return
+    : end: '_eolfix()'
+}
+
+_Sq() {
+
+    <<\____eohd
+    :squeeze:
+
+    SYNOPSIS
+        ourname < PATHNAME
+
+    DESCRIPTION
+        Whitespace only lines, become empty lines.
+        Print non empty lines.  Squeeze out all empty lines.
+
+____eohd
+
+    _eolfix| sed -n /./p
+
+    return
+    : end: '_sq()'
+}
+
+_sq() {
+
+    <<\____eohd
+    :squeeze:
+
+    SYNOPSIS
+        ourname < PATHNAME
+
+    DESCRIPTION
+        Whitespace only lines, become empty lines.
+        'cat -s' to squeeze mltiple empty lines to only 1 empty line.
+
+____eohd
+
+    _eolfix| cat -s
+
+    return
+    : end: '_sq()'
+}
+
+_addrlist2mailheader() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [HEADERNAME] < EMAIL_ADDRESSES_ONE_PER_LINE
+
+    DESCRIPTION
+
+____eohd
+
+    (
+        set -u
+        dest=${1:-To}
+
+        perl -ne '
+            my $dest="'"$dest"'";
+
+            s/$/,/;
+            if ( $. == 1 ) {
+               print "$dest: $_";
+            }
+            else {
+               print "    $_";
+            }
+
+        '
+    )
+    return
+    : end: '_addrlist2mailheader()'
+}
+
+_joinrows() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname [-d DELIMITER_STRING] < FILE_WITH_ROWS
+
+    DESCRIPTION
+
+____eohd
+
+    (
+        if [[ $# == 2 && $1 == -d ]];then
+            delim=$2
+            shift
+        else
+            delim=", "
+        fi
+
+        perl -ne '
+            chomp;
+            push(@foo,$_) if (m{.});
+
+            END {
+                if (@foo) { print join("'"$delim"'", @foo) . "\n" }
+                else { $?=1 }
+            }
+        '
+    )
+
+    return
+
+    : end: '_joinrows()'
+}
+
+
+
+pstree_of_pid_rendered_with_ps() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+
+        ourname PID...
+
+    DESCRIPTION
+        Show parent pid, and all children with detailed 'ps' output.  Uses 'pp' ps wrapper function.
+
+        Nickname function: 'pp()'.
+
+____eohd
+
+    (( $# > 0 )) || set -- $$ ; : 'default to $$'
+
+    local pid
+    for pid; do
+        (
+            set -ue
+            type -f pstree > /dev/null
+
+            pids=$(
+                command pstree -pc $pid |perl -ne 'foreach $x ( m{.*?\((.*?)\)}g ) {print  $x . "\n";}'
+            )
+
+            [[ -n $pids ]] || { echo $FUNCNAME:WARNING: PID [$pid] does not exist. >&2 ; continue; }
+
+            set -- $pids
+            [[ $# == 1 ]] ||
+                echo "Tree for: $pid. It's child pids from [command pstree -pc $pid]."
+
+            command ps  \
+                -wwH -o pid,ppid,pgid,cputime,nice,user,tty,state,etime,bsdstart,nlwp,vsize,args \
+                -p $pids
+                : 'Switches two lines up are from my ps() wrapper function.'
+        )
+    done
+    return
+
+    : :end 'pstree_of_pid_rendered_with_ps()'
+}
+
+_isempty_emaildraft() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname < LIST_OF_MAILFILE_PATHNAMES
+
+    DESCRIPTION
+        Echo out those mail file pathnames that refer to empty (bodyless) email drafts.
+
+    EXAMPLE
+        find ~/Mail/drafts/ -regex ".*/[0-9]+$" -mtime +7 | ourname
+
+____eohd
+
+    (
+        set -eu
+        while read -r pn;do
+            body_content=$( _mailbody < $pn |_eolfix | sed -n /./p )
+            if [[ -z $body_content  ]];then
+                echo "$pn"
+                # _pr "$pn" >&2
+            fi
+        done
+    )
+
+    return
+    : end: '_isempty_emaildraft()'
+}
+
+_mailbody() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname < MAILFILE
+
+    DESCRIPTION
+        Extract mail body from email, or nmh draft email.
+
+____eohd
+
+    perl -ne '
+        BEGIN { our $header_end; };
+        if ( ! $header_end ) {
+            /^--+$/ && do { $header_end = 1; next };
+                # Applies to nmh draft messages.
+
+            /^$/    && do { $header_end = 1; next };
+        }
+        else {
+            print;
+        }
+    '
+
+    return
+    : end: '_mailbody()'
+}
+
+## entry point
+
+return 0 2>/dev/null || true
+
+ourname=${0##*/}
+
+# echo ourname: $ourname ...
+# set -x
+# sleep 5
+
+if [[                                                                   \
+         ! anystring                                                    \
+      || $ourname == _vimsettings_dump00                                \
+      || $ourname == _find_sortedbytime                                 \
+      || $ourname == _find_pathnames_from_stdin                         \
+      || $ourname == _ping_loss                                         \
+      || $ourname == _alert2wallspooldir                                \
+      || $ourname == PING                                               \
+      || $ourname == _soa                                               \
+      || $ourname == hrcs                                               \
+      || $ourname == _pwall                                             \
+      || $ourname == _ssh_privatekey_loaded_in_agent                    \
+      || $ourname == _ssh_agent_key_md5_fingerprints                    \
+      || $ourname == _ls_ssh_key_fingerprints_in_keychain_agent         \
+      || $ourname == _ssh_md5_fingerprint_for_pub_key                   \
+      || $ourname == _enable_ssh_key_if_already_in_agent                \
+      || $ourname == _ttys                                              \
+      || $ourname == less_                                              \
+      || $ourname == _ybd                                               \
+      || $ourname == _dbd                                               \
+      || $ourname == _hbd                                               \
+      || $ourname == _rand_basename                                     \
+      || $ourname == _mk_pathname_test_tree                             \
+      || $ourname == _rand_para                                         \
+      || $ourname == _Rand_basename                                     \
+      || $ourname == scratchFile_                                       \
+      || $ourname == _0v                                                \
+      || $ourname == _cmd_pathnames                                     \
+      || $ourname == _cmd_pathname                                      \
+      || $ourname == _mpage                                             \
+      || $ourname == _pdf_explode                                       \
+      || $ourname == _podcast_feed_has_no_enclosure_mp3s_filter         \
+      || $ourname == wgrep                                              \
+      || $ourname == _editOrCat                                         \
+      || $ourname == _mailsimple                                        \
+      || $ourname == _man2ascii                                         \
+      || $ourname == mat                                                \
+      || $ourname == _maybe_ip4_addr                                    \
+      || $ourname == _dig_ip4_addr                                      \
+      || $ourname == _pings_ok                                          \
+      || $ourname == _run_many                                          \
+      || $ourname == __rcs_files_in_dir_depth1                          \
+      || $ourname == _rcs_files_in_dir_depth1                           \
+      || $ourname == _ssh_port_open                                     \
+      || $ourname == canPath                                            \
+      || $ourname == _kc                                                \
+      || $ourname == _bc_1expr                                          \
+      || $ourname == tee_or_cat_stdin                                   \
+      || $ourname == _exp_int_list                                      \
+      || $ourname == _epoch_days                                        \
+      || $ourname == _anniversary_days_list                             \
+      || $ourname == _lines2line                                        \
+      || $ourname == _linessquashflat                                   \
+      || $ourname == _exptics                                           \
+      || $ourname == _Internet_ip_connectivity_up                       \
+      || $ourname == _dns_resolver_chk_by_rev_lkup_of_well_known_ip     \
+      || $ourname == _iup                                               \
+      || $ourname == _dnsdefaultresolvertest                            \
+      || $ourname == _qarg                                              \
+      || $ourname == _kc_sh_file                                        \
+      || $ourname == _alert2wallspooldir2                               \
+      || $ourname == _msgshow_and_rm                                    \
+      || $ourname == msg_selfdelcode_add_2alert2wallspooldir            \
+      || $ourname == _days_to_weekday                                   \
+      || $ourname == _dateisfresh                                       \
+      || $ourname == _datefor_daynamecount_in_mo                        \
+      || $ourname == _make_w_mynah_pattern_rules                        \
+      || $ourname == _screen_number                                     \
+      || $ourname == _predates                                          \
+      || $ourname == _send                                              \
+      || $ourname == _heredoc_grep                                      \
+      || $ourname == _fullname_email_to_mailinglist                     \
+      || $ourname == _addrlist2mailheader                               \
+      || $ourname == _joinrows                                          \
+      || $ourname == _isempty_emaildraft                                \
+      || $ourname == _sq                                                \
+      || $ourname == _Sq                                                \
+      || $ourname == _eolfix                                            \
+      || $ourname == pstree_of_pid_rendered_with_ps                     \
+      || $ourname == _emailsend_after_m4bld                             \
+                                                                        \
+    ]] ;then
+
+    ### Run the tool ###
+    $ourname "$@"
+
+else
+    echo ERROR: not supported: [$ourname${@+ "$@"}] >&2
+    exit 1
+fi

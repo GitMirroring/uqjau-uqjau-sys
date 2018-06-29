@@ -1,0 +1,377 @@
+#!/bin/env bash
+
+# Non interactive shells normally do not source many if any functions; see ~/.bashrc.
+# These functions are the exception, they *are* sourced by ~/.bashrc when shell is NOT interactive.
+# For this reason, the list of functions here should be short; these should be core functions.
+#
+# Used in interactive bash shell, or in (for example) cron jobs in non interactive
+# shell.  Keep this list of functions to a minimum.
+#
+# They certainly may also be used by scripts
+
+# ----------------------------------------------------------------------------
+# $Source:
+# /usr/local/7Rq/package/cur/file-2011.05.22/shar/lib/RCS/fileutils-misc.shinc._m4,v
+# $Date: 2013/12/09 22:20:25 $ GMT   $Revision: 1.3 $
+# Updated: Thu Dec 21 15:17:21 CST 2017
+# ----------------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2016 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+if [[ -z ${_29c:-${_c:-}} ]];then
+
+# *****************************************************************
+# define env var dir-defs for our "uqjau tools"
+# *****************************************************************
+
+if [[ -n ${BASH_SOURCE[0]} ]];then
+    # We are being sourced.
+    cd ${BASH_SOURCE[0]%/*}/../../
+else
+    cd ${0%/*}/../../
+        # cd 2 dirs up from ( ${0%/*} == $(dirname $0)
+        # if $0 has no "/"; 'source' below fails/we abort, that's OK (we do not support . in path)
+fi
+
+_29r=$PWD
+cd "$OLDPWD"
+
+if [[ -n ${BASH_SOURCE[0]} ]];then
+    cd ${BASH_SOURCE[0]%/*}
+else
+    cd ${0%/*}
+        # $(dirname $0)
+fi
+
+_29rev=${PWD##*/}
+   # Basename of dir below 'commands', 'scommands' or 'lib'; it contains the soft link
+   # to this script.
+cd "$OLDPWD"
+
+if ! test -f $_29r/package/$_29rev/main/etc/dirdefs; then
+  # create default dirdefs
+  source $_29r/package/$_29rev/main/slib/seed_dirdefs.shinc
+else
+  source $_29r/package/$_29rev/main/etc/dirdefs
+    # not security risk if $0 is in correct commands dir
+    # dirdefs appends $_29rev suffix to some defs
+fi
+
+fi
+
+# ======================================================================
+# functions
+# ======================================================================
+
+_getUserName() {
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    local retval=0 out
+    out="${USER:-${LOGNAME:-${USERNAME:-$(exec 2>/dev/null; whoami || logname || id -un || (echo _un_known_user;exit 1) )}}}" || retval=$?
+    set -- "$out"
+    : '   Drop trailing \n.'
+    echo -n "$1";
+    return $retval
+}
+
+_getMyTmpDir_toss() {
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    : get personal tmp dir pathname
+    local parPath
+    if [[ -L ${HOME_ALT:-~}/tmp && ! -d ${HOME_ALT:-~}/tmp ]];then
+      :  ${HOME_ALT:-~}/tmp could be a link to a non-existent NFS filesystem mount point
+      parPath=${HOME_ALT:-~}/tmpInHome
+      : ie parPath is in same filesystem as ${HOME_ALT:-~}
+      mkdir -p $parPath || return $?
+    elif [[ -d ${HOME_ALT:-~}/tmp && -w ${HOME_ALT:-~}/tmp ]];then
+      parPath=${HOME_ALT:-~}/tmp
+    elif [[ ! -w ${HOME_ALT:-~} ]];then
+      : least desirable, but is a possible corner case
+      local user
+      user=$(_getUserName)
+      parPath=${TMPDIR:-/tmp}/${user}_td
+      mkdir $parPath || return $?
+    else
+      echo $FUNCNAME: ERROR: unhandled case, TBD/fixup >&2
+      ls -ld ${HOME_ALT:-~}/tmp ${HOME_ALT:-~}/tmpInHome ${HOME_ALT:-~}
+      return 1
+    fi
+
+    echo $parPath
+    return 0
+}
+
+isStgNotEmpty() {
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    : Given 1 env var name w/o leading dollarsign as arg. Echo 1 for empty or undefined, 0 for not empty.
+    (
+    set -u
+    stg=$1
+    set +u
+    code='echo $(( ${#'$stg'}?1:0  ))'
+    eval $code
+    )
+}
+
+shopt -s extglob
+_getMyTmpDir() {
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    : get personal tmp dir pathname
+    : -L switch to indicate preference for ~/ltmp when both ~/ltmp and ~/tmp are writable dirs
+
+    (
+    set -eu
+
+    local opt_true=1 opt_char
+    OPTIND=1
+
+    local OPT_v OPT_L
+    while getopts vL opt_char                               # no leading : => normal getopts error reporting
+    do
+       # save info in an "OPT_*" env var.
+       [[ $opt_char != \? ]] && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" ||
+         return 1 &>/dev/null
+    done
+    shift $(( $OPTIND -1 ))
+
+    verbose=${OPT_v:-}
+
+    user=$(_getUserName)
+    arbid=${FUNCNAME}_arbid-zjfp
+    guestD=$user.tmp.$arbid
+
+    _TMPDIR=$(  isStgNotEmpty TMPDIR)
+     [[ $_TMPDIR  == 1 && -w $TMPDIR/ ]]  && TMPDIR_e=1  || TMPDIR_e=0
+
+    _PTMPDIR=$(isStgNotEmpty  PTMPDIR)
+     [[ $_PTMPDIR == 1 && -w $PTMPDIR/ ]] && PTMPDIR_e=1 || PTMPDIR_e=0
+
+    _HOME_ALT=$(isStgNotEmpty HOME_ALT)
+
+    if [[ $_HOME_ALT == 1 && -x $HOME_ALT/ ]];then
+
+      _HA_tmp=$HOME_ALT/tmp/$guestD
+      [[ -w $_HA_tmp/ ]]  && _HA_tmp_e=1  || _HA_tmp_e=0
+
+      _HA_ltmp=$HOME_ALT/ltmp/$guestD
+      [[ -w $_HA_ltmp/ ]] && _HA_ltmp_e=1 || _HA_ltmp_e=0
+
+      [[ -z ${verbose:-} ]] || { echo _HA_tmp:$_HA_tmp _HA_ltmp:$_HA_ltmp >&2; }
+
+    else
+      _HA_tmp_e=0
+      _HA_ltmp_e=0
+    fi
+
+    [[ -d ~/tmp  && -w ~/tmp/ ]]  && _H_tmp_e=1  || _H_tmp_e=0
+    [[ -d ~/ltmp && -w ~/ltmp/ ]] && _H_ltmp_e=1 || _H_ltmp_e=0
+
+    pivot_src=\""\$_PTMPDIR \$_HA_tmp_e \$_HA_ltmp_e \$_H_tmp_e \$_TMPDIR \$_H_ltmp_e \${OPT_L:-0}"\"
+    [[ -z $verbose ]] || echo $pivot_src >&2
+    pivot=$(eval echo $pivot_src)
+
+    [[ -z ${verbose:-} ]] || echo $pivot >&2
+    shopt -s extglob
+    case $pivot in
+      "0 0 0 0 0 1 0" )
+        parPath=~/tmp/ltmp
+      ;;
+      "0 0 0 1 0 1 1" )
+        parPath=~/tmp/ltmp
+      ;;
+      "0 0 0 0 0 0 0" )
+        parPath=/tmp/${HOME_ALT:+guestD}
+        mkdir -p $parPath
+      ;;
+      @(0 0 0 1 0 [01] 0) )
+        parPath=~/tmp
+      ;;
+      @(0 0 0 [01] 1 [01] 0) )
+        parPath=$TMPDIR/${HOME_ALT:+guestD}
+        mkdir -p $parPath
+      ;;
+      @(0 1 [01] 0 0 [01] 0) )
+        parPath=$_HA_tmp
+      ;;
+      "0 0 1 0 0 0 [01]" )
+        parPath=$_HA_ltmp
+      ;;
+      @(1 [01] [01] [01] [01] [01] [01]) )
+        parPath=$PTMPDIR
+      ;;
+      @(0 0 0 0 1 0 [01]) )
+        parPath=$TMPDIR/${HOME_ALT:+guestD}
+        mkdir -p $parPath
+      ;;
+      *)
+        echo "$FUNCNAME:ERROR oops/unhandled case: [$pivot]" >&2
+        return 1
+      ;;
+    esac
+
+    local testfile=$(mktemp ${parPath%/}/$FUNCNAME.XXXX)
+    rm -f $testfile
+
+    echo ${parPath%/}
+    return 0
+
+    )
+}
+shopt -u extglob
+
+canPath() {
+
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    (
+    set -eu
+    if [[ $1 == -P ]];then
+        shift
+        pn=$1
+        canonicalPath_ "$pn"
+    elif type -p readlink >/dev/null;then
+        pn=$1
+        readlink -f "$pn"
+    else
+        : solaris may not have readlink
+        pn=$1
+        canonicalPath_ "$pn"
+    fi
+    )
+    return $?
+
+    <<\____eohd
+    $ readlink -f /notAfile && echo ok
+    /notAfile
+    ok
+    $ readlink -f /etc/alternatives/mta && echo ok
+    /usr/sbin/sendmail.sendmail
+    ok
+____eohd
+
+    : end: canPath
+}
+
+_realpath() {
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+    <<\____eohd
+    SYNOPSIS
+        ourname     PATHNAME
+        ourname - < PATHNAME_LIST
+
+    DESCRIPTION
+       "real" as in it should fail if the pathname does not exist.
+____eohd
+
+    (
+        set -eu
+
+        honor_stdin=
+        if [[ ${1:-} == - ]];then
+            shift
+            honor_stdin=1
+        fi
+
+        if [[ ! -t 0 && -n $honor_stdin ]];then
+            : STDIN is redirected.
+
+            while read -r pathname;do
+                $FUNCNAME "$pathname"
+            done
+            return
+        fi
+
+        pn=$1
+
+        if [[ -e $pn ]];then
+            canPath "$pn"
+        elif [[ -L $pn ]];then
+            echo "$FUNCNAME: ERROR: [$pn] is a bad sym link." >&2
+            return 1
+        else
+            echo "$FUNCNAME: ERROR: [$pn] does not exist. PWD: [$PWD]." >&2
+            return 1
+        fi
+    )
+    return
+
+    : end '_realpath()'
+}
+
+_home_tmp_dir_echo() {
+
+    : Core function that may be used in ~/.bash_profile.
+    : _func_ok2unset_ Source is in a _29r ".shinc" lib file, so usable for interactive shell or script.
+    : Exceptional, since NON interactive shells source this in ~/.bashrc.
+
+
+    # TODO setup small xxxx.shinc to be used to define small number of bash functions for interactive or non interactive shells
+    (
+    set -eu
+
+    local user tmpd
+    user=$(_getUserName)
+
+    umask u=rwx,g=rwx,o=rx
+
+    if [[ -w ~ ]]; then
+        [[ -d ~/tmp ]] || mkdir ~/tmp
+        echo ~/tmp
+        return 0
+    else
+        if mkdir -p /tmp/$user;then
+            echo /tmp/$user
+            return 0
+        else
+            tmpd=$(mktemp /tmp/$user.XXXXX)
+            echo $tmpd
+            return 0
+        fi
+    fi
+    return 1
+        # Should never run.
+    )
+}
+
+
+## entry point
+
+return 0 2>/dev/null || true
+
+ourname=${0##*/}
+
+case $ourname in
+  _getUserName|isStgNotEmpty|canPath|_realpath|scratchFile_|_getMyTmpDir)
+  $ourname "$@"
+  ;;
+esac
+

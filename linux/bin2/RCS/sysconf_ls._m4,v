@@ -1,0 +1,788 @@
+head	1.12;
+access;
+symbols;
+locks
+	rodmant:1.12; strict;
+comment	@# @;
+
+
+1.12
+date	2013.12.04.12.44.06;	author rodmant;	state Exp;
+branches;
+next	1.11;
+
+1.11
+date	2012.06.11.17.56.09;	author rodmant;	state Exp;
+branches;
+next	1.10;
+
+1.10
+date	2012.04.05.00.07.00;	author rodmant;	state Exp;
+branches;
+next	1.9;
+
+1.9
+date	2012.03.26.12.59.06;	author rodmant;	state Exp;
+branches;
+next	1.8;
+
+1.8
+date	2012.03.26.12.35.10;	author rodmant;	state Exp;
+branches;
+next	1.7;
+
+1.7
+date	2012.03.26.12.02.17;	author rodmant;	state Exp;
+branches;
+next	1.6;
+
+1.6
+date	2012.03.26.11.56.25;	author rodmant;	state Exp;
+branches;
+next	1.5;
+
+1.5
+date	2012.03.26.11.25.19;	author rodmant;	state Exp;
+branches;
+next	1.4;
+
+1.4
+date	2012.03.26.11.21.55;	author rodmant;	state Exp;
+branches;
+next	1.3;
+
+1.3
+date	2012.03.26.00.25.05;	author rodmant;	state Exp;
+branches;
+next	1.2;
+
+1.2
+date	2012.03.25.20.39.54;	author rodmant;	state Exp;
+branches;
+next	1.1;
+
+1.1
+date	2004.04.25.16.48.39;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.12
+log
+@*** empty log message ***
+@
+text
+@#!/usr/bin/env bash
+set -ue
+
+# --------------------------------------------------------------------
+# Synopsis: check in snapshot of host's (Linux) system
+# configuration files to RCS archive. Briefly report some basics
+# of system configuration. Log all steps.
+# --------------------------------------------------------------------
+# Usage: ourname [-d LOGPARENTDIR]
+# --------------------------------------------------------------------
+# Depends on:
+#   rpm, perlwh.pl, chkconfig, rcs, others
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2012/02/04 14:19:13 $   (GMT)
+# $Revision: 1.29 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/main-2010.11.26/lib/sh/RCS/_29r_sh.m4.sed-src,v $
+#
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2012 Tom Rodman <Rodman.T.S@@gmail.com>
+#
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+_29R_DIRDEF
+
+#--
+
+_29R_BASHCOMN
+
+case ${1:-} in
+  --help)
+    shift
+    help "$@@"
+    exit
+  ;;
+esac
+
+# ==================================================
+# Process optional parameters.
+# ==================================================
+
+opt_true=1 OPTIND=1
+  # OPTIND=1 only needed for 2nd and subsequent getopt invocations
+  # since shell's start up sets it to 1
+
+while getopts :d: opt_char
+do
+   # Check for errors.
+   # echo "opt_char:[$opt_char] OPTARG:[${OPTARG:-}] OPTIND:[$OPTIND]"
+   #  $OPTIND is index of next arg to be processed (Ex: 1 == 1st arg)
+   case $opt_char in
+     \?) >&2 echo $ourname: unsupported option \(-$OPTARG\)
+         # echo;help
+         exit 3;
+     ;;
+     :) >&2 echo $ourname: missing argument for option \(-$OPTARG\)
+         # Unfortunately this only works if the switch is last arg 
+         # on command line.
+         # echo;help
+         exit 3;
+     ;;
+   esac
+
+   case ${OPTARG:-} in
+     -*)
+       echo $ourname: [$OPTARG] not supported as arg to [-$opt_char]
+       echo \ \ since it begins with -.
+       # echo;help
+       exit 3
+     ;;
+   esac
+
+   # save info in an "OPT_*" env var.
+   eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\""
+done
+
+shift $(( $OPTIND -1 ))
+unset opt_true opt_char
+
+# ####################################################################
+# Main procedure.
+#   script start
+# ####################################################################
+
+# main
+{
+
+# **************************************************
+#   - Intention: briefly doc system config -
+# **************************************************
+
+host=$($_29C/hostnameshort)
+
+logparentdir=${OPT_d:-~/backups/$host/$ourname}
+  # allows flexibility, since ~ is owned by id running this script
+mkdir -p $logparentdir
+log=$logparentdir/$LOGNAME
+logci=$logparentdir/$LOGNAME".ci"
+
+exec 4>&1 5>&2 >$log 2>&1
+  # Save STDOUT, STDERR resources to file descriptors 4, and 5.
+  # Log STDOUT/STDERR to $LOG
+
+id=$(id -u)
+
+sed -e '/^ *#/d' -e '/^ *$/d' <<\_eohd |
+  mount
+
+  # uncomment next 4 commands when deem safe:
+  # [[ $id = 0 ]] && fdisk -l 
+  # [[ $id = 0 ]] && pvs
+  # [[ $id = 0 ]] && vgdisplay
+  # [[ $id = 0 ]] && lvdisplay
+
+  /sbin/ifconfig|egrep -v 'packets|bytes|collisions'
+  /sbin/lsmod
+  /sbin/lspci
+
+  /sbin/chkconfig --list
+  find /etc/rc.d -type l|sort
+
+  egrep '(Mem|Swap)Total' /proc/meminfo
+
+  rpm -qa|sort
+
+  perlwh.pl -v 2 .
+_eohd
+while read -r job ; do
+  echo '##############- ' "$job" ' -##############'
+  ( set -x;eval $job ) || true
+  echo
+done 
+
+echo -e '##--\n'
+
+#eliminated:
+#  /proc/interrupts
+
+for i in \
+  /etc/HOSTNAME \
+  /etc/hosts  \
+  /etc/passwd  \
+  /etc/group  \
+  /etc/fstab \
+  /proc/scsi/scsi \
+  /proc/cpuinfo  \
+  /proc/partitions \
+  /proc/ioports \
+  /proc/bus/pci/devices \
+  /etc/sysconfig/hwconf \
+  /etc/conf.modules \
+  /etc/resolv.conf \
+  /etc/exports \
+  /etc/sysctl.conf \
+  /etc/sysconfig/network \
+  /etc/sysconfig/network-scripts/ifcfg-eth[0-9] \
+  /proc/devices \
+  /proc/dma \
+  ;
+do
+
+  # proc files are tricky, [[ -s /proc/cpuinfo ]] does not work:
+  head --bytes=1 "$i" &>/dev/null ||
+    { echo -e "empty, missing or unreadable: [$i]\n" >&2; continue; }
+
+  frf $i
+  echo
+done
+
+exec 2>&5 >&4
+  # restore original resources for STDOUT and STDERR
+
+_ci -l $log </dev/null &> $logci
+cat $logci
+
+echo
+ls -logh $log $logci
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+} #main end
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+#main end
+}
+
+# Processing should never reach this line.
+die "EOF scripting error, script should end w/an exit statement"
+
+### End of File ###
+@
+
+
+1.11
+log
+@*** empty log message ***
+@
+text
+@d5 3
+a7 1
+# Synopsis: multiline synopsis would go here
+d11 2
+a12 12
+# Options:
+# Examples:
+# Files:
+#   external tools invoked, config files
+# Environment:
+#   external env var dependencies
+# Description:
+# Logs:
+# Error codes:
+# Globals:
+# Inputs: 
+# Outputs: 
+a51 30
+help()
+{
+cat <<__HELP_EOF
+
+NAME: ${ourname}
+  one-line description here
+
+SYNOPSIS:
+  syntax; parameters
+
+DESCRIPTION
+  optional, additional detail
+
+OPTIONS
+  explanation of switches
+
+EXAMPLES
+  Ex
+    $ourname [your example here ...]
+
+FILES
+  external file dependencies
+
+ENVIRONMENT
+  external env var dependencies
+
+__HELP_EOF
+
+}
+
+d101 1
+a101 1
+shift $(expr $OPTIND - 1)
+a103 35
+_email_on_unexpected_exit=${_email_on_unexpected_exit:-yes}
+_email_if_dying_on_trapped_sig=${_email_if_dying_on_trapped_sig:-no}
+# _email_if_errlog_exists=yes # for Example "errlog foo" => e-mail
+
+# =========================================================
+# log creation and purging
+# =========================================================
+#log=$(mk_log_rotating -p 60 -d 1)
+  # rotation: 60 periods of 1 day; log name prefix: {0..59}
+#log=$(mk_log_expire_named -e 200)
+  # logname contains a time to live string; -e 30 => expire after 30 days
+
+# --------------------------------------------------------------------
+#
+#   read rcfile ( for env var defs );
+#   local rcfile for local setting, else look for site setting
+#
+#   to see what dirs $_29eloc and $_29team are for:
+#     awk '/## shared script rc files/, /^#-/' $_m/etc/dirdefs
+#
+# --------------------------------------------------------------------
+for dir in $_29eloc $_29team
+do
+  rcfile=$dir/${ourname}rc
+    # env vars impacted by rcfile:
+    #   imp!! LIST_VARS_CHANGED_HERE
+  if test -s "$rcfile"
+  then
+    source "$rcfile"
+    break #prefer local file
+  fi
+done
+unset rcfile dir
+#--
+
+a111 1
+
+@
+
+
+1.10
+log
+@*** empty log message ***
+@
+text
+@d7 1
+a7 1
+# Usage:
+d108 1
+a108 1
+while getopts :fr:m: opt_char
+d192 1
+a192 1
+logparentdir=~/backups/$host/$ourname
+@
+
+
+1.9
+log
+@*** empty log message ***
+@
+text
+@d190 1
+a190 1
+host=$(hostnameshort)
+@
+
+
+1.8
+log
+@*** empty log message ***
+@
+text
+@d262 1
+a262 1
+    { echo -e "empty, missing or unreadable: \[$i]\n" >&2; continue; }
+@
+
+
+1.7
+log
+@*** empty log message ***
+@
+text
+@d220 2
+d234 3
+a243 1
+  /proc/interrupts  \
+a245 1
+  /proc/meminfo  \
+d247 1
+a247 1
+  /proc/pci \
+d262 1
+a262 1
+    { echo empty, missing or unreadable: \[$i] >&2; continue; }
+@
+
+
+1.6
+log
+@*** empty log message ***
+@
+text
+@d259 1
+a259 1
+    { echo empty, missing or unreadable: \[$i] >&2; continue }
+@
+
+
+1.5
+log
+@*** empty log message ***
+@
+text
+@a184 17
+# ==================================================
+# Process optional parameters.
+# ==================================================
+
+rpmdump='yes_dump_rpm'
+while getopts Rip:w: f
+do
+   # TBD: opt_${f}_arg=${OPTARG:-true}
+   case $f in
+   i)opt_i_arg=true ;;
+   R)rpmdump= ;;
+   p)opt_p_arg=$OPTARG ;;
+   w)opt_w_arg=$OPTARG ;;
+   esac
+done
+shift `expr $OPTIND - 1` 
+
+d207 1
+a207 1
+  # uncomment next 4 commands soon:
+d256 7
+a262 3
+    test -f "$i" || continue
+    frf $i
+    echo
+@
+
+
+1.4
+log
+@*** empty log message ***
+@
+text
+@d213 1
+d281 2
+a282 1
+_ci -l $log </dev/null
+d284 2
+a285 1
+ls -logh $log
+@
+
+
+1.3
+log
+@*** empty log message ***
+@
+text
+@a30 18
+#      $Log: _29r_sh.m4.sed-src,v $
+#      Revision 1.29  2012/02/04 14:19:13  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.28  2011/05/22 11:40:52  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.27  2011/05/21 13:05:38  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.26  2011/05/21 12:18:04  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.17  2010/10/23 23:44:15  rodmant
+#      *** empty log message ***
+#
+#      Revision 1.16  2010/10/23 12:46:34  rodmant
+#      *** empty log message ***
+d35 1
+a35 1
+# Copyright (c) 20XX Tom Rodman <Rodman.T.S@@gmail.com>
+d207 6
+a212 2
+mkdir -p $_29lg/$ourname
+log=$_29lg/$ourname/$LOGNAME
+d229 1
+a229 1
+  /sbin/ifconfig
+d280 1
+a280 6
+( set -xe
+  cd $(dirname "$log")
+  mkdir -p RCS
+  _ci -l $(basename $log) </dev/null
+  :
+)
+@
+
+
+1.2
+log
+@*** empty log message ***
+@
+text
+@d169 1
+a169 1
+log=$(mk_log_expire_named -e 200)
+d225 7
+d236 6
+a241 3
+  [[ $id = 0 ]] && fdisk -l 
+  [[ $id = 0 ]] && pvs
+  [[ $id = 0 ]] && vgdisplay
+a258 1
+exit 0
+d260 1
+d291 12
+@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@d1 2
+a2 19
+#!/bin/bash2 -
+# ***************************************************************************
+# $Source: /adm/bin/sys/s/RCS/systemconfig_dump,v $
+# $Date: 2001/07/09 16:04:25 $
+# $Revision: 1.10 $    Last Chgd by:  $Author: root $
+# Author:  ....
+# User:    ....
+# Subject: .... 
+# ***************************************************************************
+# For our scripting guidelines and a list of useful in-house scripts
+#    cd ${PATH_ADM}/adm/doc/scripts.how2 
+
+##########################################################################
+# Scripts used by $0:
+#  define local environmental variables for all scripts
+#  ran or sourced by $0.  Use only the environmental variables to run the
+#  scripts.  Should make script maintenance easier..
+##########################################################################
+  # place script name definitions here..
+d4 69
+a72 7
+# **************************************************
+# Your header comment here ...
+# **************************************************
+your_routine_name()
+{
+   #local myname=your_routine_name
+   #_bpp_subshell_EXIT_trap $myname
+d74 1
+a74 11
+   # ==================================================
+   # Your comment here ...
+   # ==================================================
+   # Your commands here ...
+
+   # ==================================================
+   # special trap for functions that will be used 
+   #  inside pipes
+   # ==================================================
+   :
+}
+d76 1
+a77 3
+# **************************************************
+# Display help information to the user (about this tool).
+# **************************************************
+d80 1
+a80 1
+   cat <<-HELP_EOF 
+d82 2
+a83 2
+	-${me}-
+	Synopsis: Your synopsis here ...
+d85 2
+a86 1
+	Usage: $me [your syntax here ...]
+d88 2
+a89 3
+	Example:
+	 $me [your example here ...]
+	 results: [your example results here ...]
+d91 2
+a92 3
+	Example:
+	 $me  
+	 results:
+d94 11
+a104 1
+	HELP_EOF
+a105 1
+   exit 0
+d108 86
+d195 1
+a195 1
+# **************************************************
+d197 4
+a200 2
+# **************************************************
+#main
+a201 13
+   # ==================================================
+   # Include the boiler plate logic.
+   # ==================================================
+   # Note: PATH_ADM is set by bash startup logic; for more 
+   #       information, see ${PATH_ADM}/adm/doc/scripts.how2 
+   source ${PATH_ADM}/adm/config/bp/bash.bp.shinc
+   _email_on_unexpected_exit=${_email_on_unexpected_exit:-yes}
+
+   # ==================================================
+   # Display help if no parameters were entered.
+   # ==================================================
+   ### UNCOMMENT NEXT LINE IF YOU WANT THIS LOGIC
+   #if [ $# -eq 0 ]; then help "$@@"; exit;fi
+d203 13
+a215 2
+   case $1 in
+   --[hH][eE][lL][pP]) help "$@@" ;exit ;;
+d217 3
+d221 65
+a285 90
+   # ==================================================
+   # Process optional parameters.
+   # ==================================================
+   ### MODIFY THIS EXAMPLE TO MEET YOUR NEEDS ### 
+	 rpmdump='yes_dump_rpm'
+   while getopts Rip:w: f
+   do
+      # TBD: opt_${f}_arg=${OPTARG:-true}
+      case $f in
+      i)opt_i_arg=true ;;
+      R)rpmdump= ;;
+      p)opt_p_arg=$OPTARG ;;
+      w)opt_w_arg=$OPTARG ;;
+      esac
+   done
+   shift `expr $OPTIND - 1` 
+   # To run getopts later again in script set "OPTIND=1"
+
+	# _email_if_errlog_exists=yes # for Example "warn foo" => e-mail
+
+   # ==================================================
+   # Create a log directory/file specifically for this script.
+   # ==================================================
+   ### uncomment next line if log needed:
+	 case $recovery in
+	 '')echo OOPS recovery is '[]' ; exit 0 ;
+	 esac
+   log=$(touchlog -l 750 -d ${recovery}/$(hostname -s)/config_dump )
+	   #log file name based on job id, dirname is basename $0
+ 
+   # ==================================================
+   # Parse the user's command.
+   # ==================================================
+   ### ADD YOUR LOGIC ###
+   #your_routine_name "$@@"
+
+   # **************************************************
+   #   - Intention: briefly doc system config -
+   #     *NOT* a replacement for /backup/bin/core_text_and_links_bu
+   # **************************************************
+
+	 for i in \
+		 /etc/HOSTNAME \
+		 /etc/hosts  \
+		 /etc/fstab \
+		 /proc/scsi/scsi \
+		 /proc/interrupts  \
+	   /proc/ioports \
+		 /proc/pci \
+		 /etc/sysconfig/hwconf \
+		 /etc/conf.modules \
+		 /usr/share/kudzu/pcitable_SKIP_THIS_IT_IS_TOO_LONG \
+		 /etc/sysctl.conf \
+		 /etc/adjtime \
+		 /etc/sysconfig/network \
+		 /etc/sysconfig/network-scripts/ifcfg-eth[0-9] \
+		 /proc/devices \
+		 /proc/dma \
+     ;
+	 do
+       
+			 test -f "$i" || continue
+			 echo '##############- ' $i ' -##############'
+			 cat $i
+			 echo
+
+	 done >$log
+
+	 for job in \
+		 ifconfig \
+	   lsmod \
+	   lspci \
+	   "fdisk -l" \
+		 "find /etc/rc.d -type l|sort" \
+		 "chkconfig --list|grep :on" \
+		 "if test \"$rpmdump\" = yes_dump_rpm ; then rpm -qa;fi" \
+		 "if test \"$rpmdump\" = yes_dump_rpm ; then rpm -Va |tee $t0; echo md5sum of '[rpm -Va]': \$(md5sum <$t0);fi" \
+		 ;
+	 do
+		echo '##############- ' $job ' -##############'
+		eval "$job"
+   done >> $log
+
+	 ls -l $log
+
+   # ==================================================
+   # main done.
+   # ==================================================
+   : dropping through to main end #set -x makes this echo
+   exit 0
+d289 8
+d299 1
+a299 1
+die "EOF scripting error; contact ccm_admin."
+@

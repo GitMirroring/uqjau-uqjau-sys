@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+set -ue
+
+# --------------------------------------------------------------------
+# Synopsis: check in snapshot of host's (Linux) system
+# configuration files to RCS archive. Briefly report some basics
+# of system configuration. Log all steps.
+# --------------------------------------------------------------------
+# Usage: ourname [-d LOGPARENTDIR]
+# --------------------------------------------------------------------
+# Depends on:
+#   rpm, perlwh.pl, chkconfig, rcs, others
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2012/02/04 14:19:13 $   (GMT)
+# $Revision: 1.29 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/main-2010.11.26/lib/sh/RCS/_29r_sh.m4.sed-src,v $
+#
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2012 Tom Rodman <Rodman.T.S@gmail.com>
+#
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# *****************************************************************
+# define env var dir-defs for our "uqjau tools"
+# *****************************************************************
+cd ${0%/*}/../../
+# $(dirname $0)
+  # cd 2 dirs up from ( ${0%/*} == $(dirname $0) )
+  # if  $0 has no "/"; 'source' below fails/we abort, that's OK (we do not support . in path)
+_29r=$PWD
+cd "$OLDPWD"
+
+cd ${0%/*}
+   # dirname of $0
+_29rev=${PWD##*/}
+   # Basename of dir below 'commands', 'scommands' or 'lib'; it contains the soft link
+   # to this script.
+cd "$OLDPWD"
+
+if ! test -f $_29r/package/$_29rev/main/etc/dirdefs; then
+  # create default dirdefs 
+  source $_29r/package/$_29rev/main/slib/seed_dirdefs.shinc
+else
+  source $_29r/package/$_29rev/main/etc/dirdefs
+    # not security risk if $0 is in correct commands dir
+    # dirdefs appends $_29rev suffix to some defs
+fi
+
+#--
+
+source $_29lib/bash_common.shinc
+  # for summary of what is provided run this:
+  #   sed -n '2,/-end-of-help/p' $_lib/bash_common.shinc|less
+
+case ${1:-} in
+  --help)
+    shift
+    help "$@"
+    exit
+  ;;
+esac
+
+# ==================================================
+# Process optional parameters.
+# ==================================================
+
+opt_true=1 OPTIND=1
+  # OPTIND=1 only needed for 2nd and subsequent getopt invocations
+  # since shell's start up sets it to 1
+
+while getopts :d: opt_char
+do
+   # Check for errors.
+   # echo "opt_char:[$opt_char] OPTARG:[${OPTARG:-}] OPTIND:[$OPTIND]"
+   #  $OPTIND is index of next arg to be processed (Ex: 1 == 1st arg)
+   case $opt_char in
+     \?) >&2 echo $ourname: unsupported option \(-$OPTARG\)
+         # echo;help
+         exit 3;
+     ;;
+     :) >&2 echo $ourname: missing argument for option \(-$OPTARG\)
+         # Unfortunately this only works if the switch is last arg 
+         # on command line.
+         # echo;help
+         exit 3;
+     ;;
+   esac
+
+   case ${OPTARG:-} in
+     -*)
+       echo $ourname: [$OPTARG] not supported as arg to [-$opt_char]
+       echo \ \ since it begins with -.
+       # echo;help
+       exit 3
+     ;;
+   esac
+
+   # save info in an "OPT_*" env var.
+   eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\""
+done
+
+shift $(( $OPTIND -1 ))
+unset opt_true opt_char
+
+# ####################################################################
+# Main procedure.
+#   script start
+# ####################################################################
+
+# main
+{
+
+# **************************************************
+#   - Intention: briefly doc system config -
+# **************************************************
+
+host=$($_29C/hostnameshort)
+
+logparentdir=${OPT_d:-~/backups/$host/$ourname}
+  # allows flexibility, since ~ is owned by id running this script
+mkdir -p $logparentdir
+log=$logparentdir/$LOGNAME
+logci=$logparentdir/$LOGNAME".ci"
+
+exec 4>&1 5>&2 >$log 2>&1
+  # Save STDOUT, STDERR resources to file descriptors 4, and 5.
+  # Log STDOUT/STDERR to $LOG
+
+id=$(id -u)
+
+sed -e '/^ *#/d' -e '/^ *$/d' <<\_eohd |
+  mount
+
+  # uncomment next 4 commands when deem safe:
+  # [[ $id = 0 ]] && fdisk -l 
+  # [[ $id = 0 ]] && pvs
+  # [[ $id = 0 ]] && vgdisplay
+  # [[ $id = 0 ]] && lvdisplay
+
+  /sbin/ifconfig|egrep -v 'packets|bytes|collisions'
+  /sbin/lsmod
+  /sbin/lspci
+
+  /sbin/chkconfig --list
+  find /etc/rc.d -type l|sort
+
+  egrep '(Mem|Swap)Total' /proc/meminfo
+
+  rpm -qa|sort
+
+  perlwh.pl -v 2 .
+_eohd
+while read -r job ; do
+  echo '##############- ' "$job" ' -##############'
+  ( set -x;eval $job ) || true
+  echo
+done 
+
+echo -e '##--\n'
+
+#eliminated:
+#  /proc/interrupts
+
+for i in \
+  /etc/HOSTNAME \
+  /etc/hosts  \
+  /etc/passwd  \
+  /etc/group  \
+  /etc/fstab \
+  /proc/scsi/scsi \
+  /proc/cpuinfo  \
+  /proc/partitions \
+  /proc/ioports \
+  /proc/bus/pci/devices \
+  /etc/sysconfig/hwconf \
+  /etc/conf.modules \
+  /etc/resolv.conf \
+  /etc/exports \
+  /etc/sysctl.conf \
+  /etc/sysconfig/network \
+  /etc/sysconfig/network-scripts/ifcfg-eth[0-9] \
+  /proc/devices \
+  /proc/dma \
+  ;
+do
+
+  # proc files are tricky, [[ -s /proc/cpuinfo ]] does not work:
+  head --bytes=1 "$i" &>/dev/null ||
+    { echo -e "empty, missing or unreadable: [$i]\n" >&2; continue; }
+
+  frf $i
+  echo
+done
+
+exec 2>&5 >&4
+  # restore original resources for STDOUT and STDERR
+
+_ci -l $log </dev/null &> $logci
+cat $logci
+
+echo
+ls -logh $log $logci
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+} #main end
+
+# ==================================================
+# main done.
+# ==================================================
+: dropping through to main end #set -x makes this echo
+exit 0
+
+#main end
+}
+
+# Processing should never reach this line.
+die "EOF scripting error, script should end w/an exit statement"
+
+### End of File ###

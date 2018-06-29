@@ -1,0 +1,79 @@
+head	1.1;
+access;
+symbols;
+locks
+	rodmant:1.1; strict;
+comment	@# @;
+
+
+1.1
+date	2016.08.24.12.25.18;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@#!/usr/bin/perl
+use strict;
+use warnings;
+
+# USAGE: ourname [VERSION_CHAR]
+# SYNOPSIS: Echo back next version char in series
+
+# ====================================================================
+# Copyright (c) 2016 Tom Rodman <Rodman.T.S@@gmail.com>
+#
+# --------------------------------------------------------------------
+
+# == Software License ==
+# This file is part of uqjau.
+#
+# uqjau is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# uqjau is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with uqjau.  If not, see <http://www.gnu.org/licenses/>.
+# --------------------------------------------------------------------
+
+my @@ver_char = (('a' .. 'z'),('A' .. 'Z'),('0' .. '9'),'@@', '#', qw(% _ ~));
+my $ver_char_count = @@ver_char;
+
+# print "@@ver_char\n";
+
+my $char_in = $ARGV[0] || $ver_char[$ver_char_count -1];
+
+my %array_index_for_ver_char;
+my $j = 0;
+foreach my $c (@@ver_char) {
+    $array_index_for_ver_char{$c} = $j++;
+}
+
+sub vercharnext {
+    my $verchar = shift;
+    my $char_index = $array_index_for_ver_char{$verchar};
+    return $ver_char[++$char_index % $ver_char_count];
+}
+
+# print ""
+#     .   Data::Dumper->Dump([\%array_index_for_ver_char], [qw(*array_index_for_ver_char)])
+#     .   Data::Dumper->Dump([\@@ver_char], [qw(*ver_char)]);
+
+my $a = vercharnext($char_in);
+
+print "$a\n";
+@

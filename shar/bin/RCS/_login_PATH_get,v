@@ -1,0 +1,26 @@
+head	1.1;
+access;
+symbols;
+locks
+	rodmant:1.1; strict;
+comment	@# @;
+
+
+1.1
+date	2018.04.14.17.02.39;	author rodmant;	state Exp;
+branches;
+next	;
+
+
+desc
+@@
+
+
+1.1
+log
+@Initial revision
+@
+text
+@source ~/._login_PATH_getrc
+
+@

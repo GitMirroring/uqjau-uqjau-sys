@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -ue
+ourname=${0##*/}
+
+# ====================================================================
+# Copyright (c) 2016 _Tom_Rodman_email
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+host=$1
+USE_WELL_KNOWN_SERVER_OR_NADA=@8.8.8.8
+IP=$(dig $USE_WELL_KNOWN_SERVER_OR_NADA $host +short)
+
+[[ -n $IP ]] ||
+    { 
+        echo $ourname:ERROR forward dns lookup of \[$host] failed >&2
+        exit 1
+    }
+
+host_echo_orig=$(dig $USE_WELL_KNOWN_SERVER_OR_NADA -x $IP +short 2>&1)
+host_echo=${host_echo_orig%.}
+
+[[ $host == $host_echo ]] ||
+    {
+        echo "$ourname:ERROR: dig $USE_WELL_KNOWN_SERVER_OR_NADA -x $IP +short returned: [$host_echo_orig], wanted: [$host.] " >&2
+        exit 1
+    }
+
+exit 0
+

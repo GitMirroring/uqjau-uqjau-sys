@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# USAGE: ourname [CURRENT_SNAPSHOT_STRING]
+# SYNOPSIS: Echo back next build SNAPSHOT_STRING based on supplied CURRENT_SNAPSHOT_STRING.
+
+set -eu
+
+yy=$(date +%y)
+jul=$(date +%j)
+
+cur_snap=${1:-}
+    # As in "16.237a"
+    #        ^^-------- YY
+    #           ^^^---- Julian date
+    #              ^--- Snapshot version char. Is in set of chars defined in "vers_for_snapshot_bld__is1char" tool.
+
+if [[ -z $cur_snap ]];then
+    # New
+    echo $yy.$jul$(vers_for_snapshot_bld__is1char)
+else
+    snap_1_char_ver=${cur_snap: -1}
+        # Last char in $cur_snap.
+
+    next_ss_vers_char=$(vers_for_snapshot_bld__is1char $snap_1_char_ver ) 
+    echo $yy.$jul$next_ss_vers_char
+fi

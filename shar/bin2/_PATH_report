@@ -1,0 +1,83 @@
+#!/usr/bin/env perl
+use warnings;
+use strict;
+
+# --------------------------------------------------------------------
+# Synopsis: show PATH, flagging dups, and nonexistent dirs
+# --------------------------------------------------------------------
+# Usage: ourname
+# --------------------------------------------------------------------
+# ShortName: _path ( symbolic link in commands dir )
+# --------------------------------------------------------------------
+# Environment:
+#   PATH
+# --------------------------------------------------------------------
+# Rating: tone: handy CLI tool used: yes stable: y noteworthy: barely
+# --------------------------------------------------------------------
+
+# ====================================================================
+# RCS INFORMATION (do not touch fields bounded by $)
+# --------------------------------------------------------------------
+#     $Date: 2012/02/04 14:19:13 $   (GMT)
+# $Revision: 1.29 $
+#   $Author: rodmant $ (aka last changed by)
+#   $Locker: rodmant $
+#   $Source: /usr/local/7Rq/package/cur/main-2010.11.26/lib/sh/RCS/_29r_sh.m4.sed-src,v $
+#      $Log: _29r_sh.m4.sed-src,v $
+#
+# --------------------------------------------------------------------
+
+# ====================================================================
+# Copyright (c) 2012 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+# #################################################################### 
+# Main procedure.
+#   script start
+# #################################################################### 
+
+# main
+
+our $path = $ENV{PATH};
+
+our @path_dirs = split /:/, $path;
+
+our %count;
+foreach my $dir (@path_dirs)
+{
+  my $err=0;
+  $count{$dir}++;
+
+  print "$dir\n";
+  
+  if (! -d $dir)
+  { $err=1; print "  ERROR: not a dir\n"; }
+
+  if ($count{$dir} > 1)
+  { $err=1; printf "  ERROR: dup (%d)\n",$count{$dir}; }
+
+  print "\n" if ($err);
+
+}
+
+# ==================================================
+# main done.
+# ==================================================
+exit 0
+
+#main end

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+
+    <<\____eohd
+    DESCRIPTION
+
+        Was intended to support a cron polling of an alerts dir for subsequent
+        wall alert messages.  Needs some re-thinking; perhaps just a different
+        alerts dir pathname??  TODO/FIXME
+
+____eohd
+
+ourname=${0##*/}
+
+# ====================================================================
+# Copyright (c) 2017 Tom Rodman <Rodman.T.S@gmail.com>
+# --------------------------------------------------------------------
+
+# -- Software License --
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# ---
+
+set -eu
+
+mkdir -p ~/tmp/alerts2wall
+cd ~/tmp/alerts2wall
+
+alerts=$( 
+    find . -maxdepth 1 -type f -mtime -2 -not -empty -print0 |
+    xargs --no-run-if-empty -0 perl -ne 'print "$ARGV\n" if (-T "$ARGV" ); close ARGV;'  
+)
+
+# TODO: sort by time, but still support files w/spaces in name.
+
+if [[ -n $alerts ]];then
+
+    (
+        if [[ -n ${verbose:-} ]];then
+
+            # echo $ourname: $(date) Walling files in $PWD.
+            echo "$alerts"|
+            while read -r f
+            do
+                _shof -o "lsskip curlyskip hostnameskip" "$f"
+                    # DANGER DANGER DANGER DANGER 
+                    # DANGER DANGER DANGER DANGER - a binary file will munge all terminals!
+                echo
+            done 2>&1 
+
+        else
+            echo "$alerts"
+        fi
+    ) | _pwall
+
+fi
