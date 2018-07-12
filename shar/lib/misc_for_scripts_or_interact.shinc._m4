@@ -3051,11 +3051,16 @@ _exptics() {
     <<\____eohd
     DESCRIPTION
 
+    dirname schema:
+        ~/spool/alerts/exp/BASE,COUNT,STARTDATE/
+
     ex:
         # 18:46:37 Sun 170917 16j 3 1307 66/256 w2 ~/spool/alerts/exp
         # epjdn rodmant $ ls
         1.5,12,2017-9-10/
 
+        --snip
+        : tickler file: ~/spool/alerts/exp/1.5,12,2017-9-10/turn_over_a_new_leaf{015}really_pls_do_this
 ____eohd
 
     (
@@ -4122,6 +4127,60 @@ ____eohd
     : end: '_mailbody()'
 }
 
+_leadingwhitespacerm() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    DESCRIPTION
+
+        Filter to delete leading whitespace.
+
+____eohd
+
+    perl -pe 's{^[\t\040]+}{};'
+
+    return
+    : end: '_leadingwhitespacerm()'
+}
+
+_lrwhitespacetrim() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    DESCRIPTION
+
+        Filter to delete leading and trailing whitespace.
+
+____eohd
+    (
+        set -o pipefail
+        _eolfix | _leadingwhitespacerm
+    )
+
+    return
+    : end: '_lrwhitespacetrim()'
+}
+
+_qq() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    SYNOPSIS
+        ourname < TEXTFILE
+
+    DESCRIPTION
+        Remove leading and trailing whitespace and double quote each line.
+
+____eohd
+
+    _lrwhitespacetrim |
+    sed -e 's~^~"~' \
+        -e 's~$~"~'
+
+    return
+    : end: '_qq()'
+}
+
 ## entry point
 
 return 0 2>/dev/null || true
@@ -4207,6 +4266,9 @@ if [[                                                                   \
       || $ourname == _addrlist2mailheader                               \
       || $ourname == _joinrows                                          \
       || $ourname == _isempty_emaildraft                                \
+      || $ourname == _leadingwhitespacerm                               \
+      || $ourname == _lrwhitespacetrim                                  \
+      || $ourname == _qq                                                \
       || $ourname == _sq                                                \
       || $ourname == _Sq                                                \
       || $ourname == _eolfix                                            \
