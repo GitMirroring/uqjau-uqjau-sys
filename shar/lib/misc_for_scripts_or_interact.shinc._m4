@@ -209,6 +209,56 @@ _rand_para() {
   ) || return 1
 }
 
+_fixme() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    SYNOPSIS
+        ourname MSGWORD...
+        ourname < MSGFILE
+
+    DESCRIPTION
+
+        Get human help! Depends on a cronjob originally made to check for failed _jm jobs
+        that polls for failure logs in $_29lg/fixme/.
+
+    FILES
+        $_29lg/fixme/
+    DEPENDS
+        On polling cronjob that watches $_29lg/fixme/.
+____eohd
+
+    (
+        eval "$(_29r_dirdefs)"
+        set -eux
+        logdir=$_29lg/fixme
+
+        if [[ ! -d $logdir ]];then
+            echos $FUNCNAME:ERROR can not get .../fixme/ pathname. >&2
+            return 1
+        fi
+
+        msg=$(
+            if (( $# > 0 ));then
+                echo "$@"
+            else
+                cat
+            fi
+        )
+
+        filesuffix=$( string2SafeFilename <<< "$msg" )
+
+        logfile=$( mktemp $logdir/$FUNCNAME.XXX.$filesuffix )
+
+        echo "$msg" > $logfile
+
+        ls -log $logfile >&2
+    )
+
+    return
+    : end: '_fixme()'
+}
+
 _mk_pathname_test_tree() {
   _interact_or_script_funct
 
@@ -968,27 +1018,48 @@ _pdf_explode() {
 
 less_() {
   _interact_or_script_funct
-  command less -I -j4 -x4 -X "$@"
-    : ' -I == IGNORE-CASE                                                       '
-    : ' -j4 == show 4 lines above search match                                  '
-    : ' -x4 == expand tabs to 4 spaces each (default is 8)                      '
-    : ' -S  == chop-long-lines (default is is to fold them; we *want* default)  '
-    : ' -X == do not clear screen on exit                                       '
+
+    <<\____eohd
+
+    -I == IGNORE-CASE
+    -j4 == show 4 lines above search match
+    -x4 == expand tabs to 4 spaces each (default is 8)
+    -S  == chop-long-lines (default is is to fold them; we *want* default)
+    -X == do not clear screen on exit
+
+____eohd
+
+    command less -I -j4 -x4 -X "$@"
 }
 
 _mpage() {
     _interact_or_script_funct
 
 	<<\____eohd
-    -F                  Do not fold long lines.
+    -F                  
+        Do not fold long lines.
+
     -L LINESPERPAGE
-    -l                  Landscape mode.
+    
+    -l                  
+        Landscape mode.
+
     -w WIDTH_IN_COLS
-    -n                  Omit mpage -P switch, output postscript to STOUT only.
-    -N                  Omit mpage -P switch, output pdf        to STOUT only.
-    -T                  No header.  Still pagenumbers and timestamp.
+
+    -n                  
+        Omit mpage -P switch, output postscript to STOUT only.
+
+    -N                  
+        Omit mpage -P switch, output pdf        to STOUT only.
+
+    -T                  
+        No title.  Still pagenumbers and timestamp.
+
+    -H                  
+        Do not use 'pr'.  Thus no page titles or page numbers.
+
     -f FONT
-    -P                  Do not use 'pr'.  Thus no page headers.
+
     -x PagesPerSheet    Legal values are: 2, 4 or 8
 
     Depends on script "fmtll".
@@ -1023,11 +1094,11 @@ ____eohd
     # parse commandline switches
     # ==================================================
     set -x
-    local opt_true=1 OPT_F OPT_L OPT_w OPT_h OPT_n= OPT_T= OPT_f= OPT_l= has_header= OPT_P= use_pr=1 OPT_x= OPT_N=
+    local opt_true=1 OPT_F OPT_L OPT_w OPT_h OPT_n= OPT_T= OPT_f= OPT_l= has_header= OPT_H= use_pr=1 OPT_x= OPT_N= OPT_P=
     OPTIND=1
       # OPTIND=1 for 2nd and subsequent getopt invocations; 1 at shell start
 
-    while getopts FL:w:h:nTf:lQPx:N opt_char
+    while getopts FL:w:h:nTf:lQHx:NP: opt_char
     do
        # save info in an "OPT_*" env var.
        test "$opt_char" != \? && eval OPT_${opt_char}="\"\${OPTARG:-$opt_true}\"" || return 1
@@ -1041,7 +1112,7 @@ ____eohd
     local fmtll_width=$[$width -$fmtll_sep_len]
         # Folding of long lines.
 
-    [[ -z $OPT_P ]] || use_pr=
+    [[ -z $OPT_H ]] || use_pr=
 
     local MPAGE="-o -M20r -m40l30r25bt -s4 -1 ${use_pr:+-p}"
     : <<\____eohd
@@ -1061,8 +1132,12 @@ ____eohd
 
         print_it=
             # Output is STDOUT
+    elif [[ -n $OPT_P ]];then
+        print_it="-P$OPT_P"
+            : Specified printer $OPT_P
     else
         print_it=-P
+            : Default printer.
     fi
 
     if [[ -n $OPT_T ]];then
@@ -1573,57 +1648,6 @@ ____eohd
     : end '_inarray()'
 }
 
-_pwall_longstable() {
-    _interact_or_script_funct
-
-    <<\____eohd
-    SYNOPSIS
-        ourname < FILE_WITH_MSG
-        ourname -s
-
-    DESCRIPTION
-
-        Wall STDIN to ttys you own.
-
-        --
-        List of ttys to skip is in $skiplist.
-
-        To show or skip tty(s):
-
-            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ;                               cat $skiplist ) ###  show skiplist
-            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; tty             >> $skiplist; cat $skiplist ) ###  skip current
-            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; echo /dev/pts/3 >> $skiplist; cat $skiplist ) ###  skip specific
-
-____eohd
-
-    (
-        ttys=$(_ttys)
-        [[ -n $ttys ]] || { $FUNCNAME:WARNING: No ttys for user were found.; (set -x;w ); return 0; } >&2
-
-        : set -x
-        skiplist=~/.${FUNCNAME}_tty_skip
-        skip_ttys=( $( ! [[ -s $skiplist ]] || _rmcm $skiplist ) )
-
-        : "$FUNCNAME: From check for [$skiplist]: [${skip_ttys[*]}]"
-
-        ! [[ ${1:-} == -s ]] || return
-
-        msg=$(cat -)
-        for tty in $ttys;do
-
-            ! _inarray $tty "${skip_ttys[@]}" || continue
-
-            tty_no=${tty##*/}
-            # echo -n "$tty_no:" > $tty       #DEBUG
-
-            echo "$msg" > $tty
-                # 'Tried tee to multiple ttys but it resulted in triple-repeated msgs.'
-        done
-    )
-    return
-
-    : :end: '_pwall()'
-}
 
 _pwall() {
     _interact_or_script_funct
@@ -1632,23 +1656,31 @@ _pwall() {
     SYNOPSIS
         ourname [-f] < FILE_WITH_MSG
         ourname -s
+            # Show allowed ttys.
 
     OPTIONS
         -f
             Ignore $allowlist and wall to all your ttys.
+        -s
+            Show ~/.${_FUNCNM}_tty_allow
 
     DESCRIPTION
 
-        Wall STDIN to ttys you own.
+        Wall STDIN to all ttys you own and that show up in $allowlist.
 
         --
         List of ttys to allow is in $allowlist.
 
         To show or allow tty(s):
 
-            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ;                               cat $allowlist ) ###  show allowlist
-            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; tty             >> $allowlist; cat $allowlist ) ###  allow current
-            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; echo /dev/pts/3 >> $allowlist; cat $allowlist ) ###  allow specific
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; true             > $allowlist; ls -log $allowlist )  ###  block all
+
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; tty             >> $allowlist; cat $allowlist )      ###  allow current
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ;                               cat $allowlist )       ###  show allowlist
+            true;( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; echo /dev/pts/3 >> $allowlist; cat $allowlist )      ###  allow additional
+
+    FILES
+        ~/.${FUNCNAME}_tty_allow
 
 ____eohd
 
@@ -1659,6 +1691,24 @@ ____eohd
         : set -x
 
         allowlist=~/.${FUNCNAME}_tty_allow
+
+        if [[ $# == 2 && $1 == -o ]]; then
+            action=$2
+            case $action in
+                blockall)
+                    ( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; true             > $allowlist; ls -log $allowlist )
+                    return
+                ;;
+                allowcur)
+                    ( set -x;_FUNCNM=_pwall;      allowlist=~/.${_FUNCNM}_tty_allow ; tty             >> $allowlist; cat $allowlist )     
+                    return
+                ;;
+                *)
+                    echo $FUNCNAME: ERROR \[$action] is not supported.>&2
+                    return 1
+                ;;
+            esac
+        fi
 
         if [[ -s $allowlist ]];then
             allow_ttys=( $(  _rmcm $allowlist ) )
@@ -1701,6 +1751,60 @@ ____eohd
     : :end: '_pwall()'
 }
 
+_pwall_longstable() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    SYNOPSIS
+        ourname < FILE_WITH_MSG
+        ourname -s
+
+    DESCRIPTION
+
+        Wall STDIN to ttys you own.
+
+        --
+        List of ttys to skip is in $skiplist.
+
+        To show or skip tty(s):
+
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ;                               cat $skiplist ) ###  show skiplist
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; tty             >> $skiplist; cat $skiplist ) ###  skip current
+            true;( set -x;_FUNCNM=_pwall;      skiplist=~/.${_FUNCNM}_tty_skip ; echo /dev/pts/3 >> $skiplist; cat $skiplist ) ###  skip specific
+
+    FILES
+        ~/.${FUNCNAME}_tty_skip
+
+____eohd
+
+    (
+        ttys=$(_ttys)
+        [[ -n $ttys ]] || { $FUNCNAME:WARNING: No ttys for user were found.; (set -x;w ); return 0; } >&2
+
+        : set -x
+        skiplist=~/.${FUNCNAME}_tty_skip
+        skip_ttys=( $( ! [[ -s $skiplist ]] || _rmcm $skiplist ) )
+
+        : "$FUNCNAME: From check for [$skiplist]: [${skip_ttys[*]}]"
+
+        ! [[ ${1:-} == -s ]] || return
+
+        msg=$(cat -)
+        for tty in $ttys;do
+
+            ! _inarray $tty "${skip_ttys[@]}" || continue
+
+            tty_no=${tty##*/}
+            # echo -n "$tty_no:" > $tty       #DEBUG
+
+            echo "$msg" > $tty
+                # 'Tried tee to multiple ttys but it resulted in triple-repeated msgs.'
+        done
+    )
+    return
+
+    : :end: '_pwall()'
+}
 _urxvth() {
     _interact_or_script_funct
 
@@ -2441,9 +2545,9 @@ ____eohd
         for host
         do
             if [[ ! -n $started ]];then
-                echo "============================================"
-                printf "%-20s %7s %8s %6s\n" "Host       " "Latency" "Jitter" "Loss"
-                echo "============================================"
+                echo "============================================================================="
+                printf "%-20s %7s %8s %6s %s\n" "Host       " "Latency" "Jitter" "Loss" "    $(date)"
+                echo "============================================================================="
                 started=y
             fi
 
@@ -2473,6 +2577,26 @@ ____eohd
         done
     )
     : end 'PING()'
+}
+
+_netwhereami() {
+    : personal function, _func_ok2unset_
+
+    <<\____eohd
+    SYNOPSIS
+
+    DESCRIPTION
+
+____eohd
+    (
+        set -x
+        date
+        route -n
+        traceroute 8.8.8.8
+    )
+    echo
+    return
+    : end: '_netwhereami()'
 }
 
 _alert2wallspooldir_stable() {
@@ -2764,35 +2888,6 @@ ____eohd
 #     : end '_basharray_saveas_files()'
 # }
 
-_find_pathnames_from_stdin() {
-    _interact_or_script_funct
-
-    : <<\____eohd
-    SYNOPSIS
-        ourname FIND_OPTIONS < LIST_OF_PATHNAMES
-
-____eohd
-
-    (
-        set -eu
-        find_args=( "$@" )
-
-        array_as_file=$(mktemp ~/tmp/$FUNCNAME.XXXXX)
-        declare -p find_args > $array_as_file
-            : Save the array definition find_args to file, to be sourced later in other shell.
-            : http://askubuntu.com/questions/295515/how-to-export-bash-arrays-any-workaround-tips
-        export array_as_file
-
-        : Process STDIN with xargs:
-        xargs bash -c '
-            source $array_as_file
-            # set -x
-            find "$@" "${find_args[@]}"
-        ' leftscript
-    )
-
-    : end '_find_pathnames_from_stdin()'
-}
 
 _bc_1expr() {
     _interact_or_script_funct
@@ -2867,6 +2962,41 @@ ____eohd
     : end '_vimsettings_dump00()'
 }
 
+_find_pathnames_from_stdin() {
+    _interact_or_script_funct
+
+    : <<\____eohd
+    SYNOPSIS
+        ourname FIND_OPTIONS < LIST_OF_PATHNAMES
+
+    TODO: move to fileutils-misc.shinc._m4
+____eohd
+
+    (
+        set -eu
+        find_args=( "$@" )
+
+        array_as_file=$(mktemp ~/tmp/$FUNCNAME.XXXXX)
+        declare -p find_args > $array_as_file
+            : Save the array definition find_args to file, to be sourced later in other shell.
+            : http://askubuntu.com/questions/295515/how-to-export-bash-arrays-any-workaround-tips
+        export array_as_file
+
+        : Process STDIN with xargs:
+        xargs bash -c '
+            source $array_as_file
+            # set -x
+            find "$@" "${find_args[@]}"
+        ' leftscript
+
+        rm -f "$array_as_file"
+    )
+
+    return
+
+    : end '_find_pathnames_from_stdin()'
+}
+
 _find_sortedbytime() {
     _interact_or_script_funct
 
@@ -2875,18 +3005,36 @@ _find_sortedbytime() {
         Accepts list of pathnames on STDIN, or runs 'find' with your args.  Resulting
         list of file pathnames is sorted by mod timestamp.
 
+    DESCRIPTION
+
+        Outputs pathnames only, no timestamps. Freshest is last.
+
+    DEPENDS
+        _find_pathnames_from_stdin() which is in this file and in _29r commands dir.
+        
     TIPS
         info '(find.info)Time Directives'
         info '(find.info) Time Components'
 
+    EXAMPLES
+        find . -type f|ourname
+        ourname
+
+    LIMITATIONS/TODO
+        No timestamps, only pathnames.  Only one sort order -- latest is last.
+
+    TODO: move to fileutils-misc.shinc._m4
 ____eohd
 
-
+    : Output of 'if/else' is sorted.
     if ! [[ -t 0 ]]; then
-        : 'STDIN redirected away from terminal, we are in a pipe or simple "<" redirect.'
+        : 'In a pipe or simple "<" redirect. Pathnames come from STDIN.'
+
         _find_pathnames_from_stdin "$@" -printf '%T@ %p\000'
             # http://unix.stackexchange.com/questions/9247/how-to-list-files-sorted-by-modification-date-recursively-no-stat-command-avail
     else
+        : Use 'find' to get pathnames.
+
         if (( $# == 0 ));then
             set -- . -type f
         fi
@@ -3569,7 +3717,7 @@ _send() {
     <<\____eohd
     SYNOPSIS
 
-        ourname [ARGS]
+        ourname [ARGS] < MHN_MSG_FILE
 
     DESCRIPTION
 
@@ -3581,8 +3729,7 @@ ____eohd
 
     (
         if ! command type -a send > /dev/null 2>&1 ;then
-            source ~/iBASHrc/profile.d/for/nmh/x/x/PATH_SUP-nmh.shinc
-            export "PATH=${PATH}:$PATH_SUP"
+            export PATH=$(_login_PATH_get)
             command type -a send > /dev/null
         fi
 
@@ -3994,6 +4141,20 @@ _joinrows() {
         ourname [-d DELIMITER_STRING] < FILE_WITH_ROWS
 
     DESCRIPTION
+    EXAMPLES
+        
+        $ seq 5|_double-quote-stdin|ourname -d ',\n'
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+
+        $ seq 5|ourname -d ,
+        1,2,3,4,5
+
+        $ echo a s d|perl -lne 'chomp; print join(q{,}, split(/ +/, $_));'
+        a,s,d
 
 ____eohd
 
@@ -4020,8 +4181,6 @@ ____eohd
 
     : end: '_joinrows()'
 }
-
-
 
 pstree_of_pid_rendered_with_ps() {
 
@@ -4054,14 +4213,24 @@ ____eohd
             [[ -n $pids ]] || { echo $FUNCNAME:WARNING: PID [$pid] does not exist. >&2 ; continue; }
 
             set -- $pids
-            [[ $# == 1 ]] ||
-                echo "Tree for: $pid. It's child pids from [command pstree -pc $pid]."
+            shift
 
-            command ps  \
-                -wwH -o pid,ppid,pgid,cputime,nice,user,tty,state,etime,bsdstart,nlwp,vsize,args \
-                -p $pids
-                : 'Switches two lines up are from my ps() wrapper function.'
+            [[ $# == 0 ]] ||
+                echo -e "Tree for pid: $pid. It's $# child pids obtained from [command pstree -pc $pid].\n"
+
+            (
+                set -eu
+
+                ps=$( type -pf ps )
+
+                set -x
+                $ps  -wwH \
+                    -o pid,ppid,gid,pgid,cputime,nice,user,tty,state,etime,bsdstart,nlwp,rss,vsize,args \
+                    -p $pids
+            )
+                    : 'ps switches abovefrom my ps() wrapper function.'
         )
+        echo
     done
     return
 
@@ -4128,7 +4297,7 @@ ____eohd
 }
 
 _leadingwhitespacerm() {
-    : personal function, _func_ok2unset_
+    _interact_or_script_funct
 
     <<\____eohd
     DESCRIPTION
@@ -4144,7 +4313,7 @@ ____eohd
 }
 
 _lrwhitespacetrim() {
-    : personal function, _func_ok2unset_
+    _interact_or_script_funct
 
     <<\____eohd
     DESCRIPTION
@@ -4162,7 +4331,7 @@ ____eohd
 }
 
 _qq() {
-    : personal function, _func_ok2unset_
+    _interact_or_script_funct
 
     <<\____eohd
     SYNOPSIS
@@ -4173,12 +4342,79 @@ _qq() {
 
 ____eohd
 
+    : TODO protect pre-existing double quotes.
+
     _lrwhitespacetrim |
     sed -e 's~^~"~' \
         -e 's~$~"~'
 
     return
     : end: '_qq()'
+}
+
+_url2md() {
+    _interact_or_script_funct
+
+    <<\____eohd
+    :text2md:txt2md:url2md
+    credits:
+        https://stackoverflow.com/questions/15233535/perl-regex-substitution-for-a-url
+        https://stackoverflow.com/questions/1053349/using-regex-to-extract-urls-from-plain-text-with-perl
+
+____eohd
+
+    perl -ne '
+        s,
+            (http.*?://
+                (
+                    [^\s)\"](?!ttp:)
+                )+
+            )
+        ,<$1>,igx;
+        print;
+    '
+
+    return
+    : end: '_url2md()'
+}
+
+_newMHCONTEXT() {
+
+    _interact_or_script_funct
+
+    <<\____eohd
+
+    SYNOPSIS
+        ourname
+
+    DESCRIPTION
+
+        Creates a new tempdir to hold a new nmh context file. Path name of
+        this file is echoed to STDOUT. This output should be used to set
+        MHCONTEXT.
+
+    EXAMPLE
+
+        ( export MHCONTEXT=$( ourname ); f +cyg; pick -search ' nmh' -seq nmhtoss )
+
+    ENV
+        From man MH-PROFILE(5)
+
+            MHCONTEXT
+                    With this environment variable, you can specify a context other
+                    than the normal context file (as specified in the nmh profile).
+                    As usual, unless the value of MHCONTEXT is absolute, it will be
+                    presumed to start from your nmh directory.
+____eohd
+
+    (
+        set -eu
+        tmpd=$( mktemp -d ~/tmp/MHCONTEXT.XXXX ) || return $?
+
+        echo "$tmpd/content"
+    )
+
+    : end: '_newMHCONTEXT()'
 }
 
 ## entry point
@@ -4271,9 +4507,13 @@ if [[                                                                   \
       || $ourname == _qq                                                \
       || $ourname == _sq                                                \
       || $ourname == _Sq                                                \
+      || $ourname == _fixme                                             \
+      || $ourname == _url2md                                            \
       || $ourname == _eolfix                                            \
+      || $ourname == _newMHCONTEXT                                      \
       || $ourname == pstree_of_pid_rendered_with_ps                     \
       || $ourname == _emailsend_after_m4bld                             \
+      || $ourname == _netwhereami                                       \
                                                                         \
     ]] ;then
 
