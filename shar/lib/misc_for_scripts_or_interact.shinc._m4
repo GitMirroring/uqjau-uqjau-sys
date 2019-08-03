@@ -581,6 +581,7 @@ ff() {
 
         FILES
             ~/.${ourname}rc
+            ~/tmp/ff.txt        # Symbolic link to current scratch file.
 
         ENV
             ffUserAtRhost
@@ -2647,7 +2648,7 @@ ____eohd
     )
     return
 
-    : end '_alert2wallspooldir()'
+    : end '_alert2wallspooldir_stable()'
 }
 
 _alert2wallspooldir() {
@@ -2657,12 +2658,12 @@ _alert2wallspooldir() {
 
     SYNOPSIS
 
-        ourname [OPTIONS] [ALERT2WALLSPOOLDIR]
+        ourname [OPTIONS] [ALERT2WALLSPOOLDIR] < ALERT_MSG
 
     DESCRIPTION
 
-        Generate alert file name from 1st line of STDIN text;
-        save STDIN to this file in ALERT2WALLSPOOLDIR.
+        Filter, to generate alert file name from 1st line of STDIN text;
+        save STDIN to this file in ALERT2WALLSPOOLDIR. ( defaults to ~/tmp/alerts2wall/ )
 
     OPTIONS
         --static-filename
@@ -2674,10 +2675,13 @@ _alert2wallspooldir() {
     FILES
         ALERT2WALLSPOOLDIR defaults to ~/tmp/alerts2wall/
 
+    USED BY
+        true;u msg_selfdelcode_add_2alert2wallspooldir
+
 ____eohd
 
     (
-        TEMP=$(getopt -o z --longoptions 'static-filename,suffix:,filebasename-prefix:' --name $FUNCNAME -- "$@")
+        TEMP=$( getopt -o z --longoptions 'static-filename,suffix:,filebasename-prefix:' --name $FUNCNAME -- "$@" )
 
         if [ $? -ne 0 ]; then
             echo $FUNCNAME:'Terminating...' >&2
@@ -3717,23 +3721,24 @@ _send() {
     <<\____eohd
     SYNOPSIS
 
-        ourname [ARGS] < MHN_MSG_FILE
+        ourname < MHN_MSG_FILE
 
     DESCRIPTION
 
         Save STDIN to temp file STDIN_TMPF, run nmh 'send' as in
 
-            send [ARGS] STDIN_TMPF
+            send STDIN_TMPF
 
 ____eohd
 
     (
+        : Find nmh 'send'.
         if ! command type -a send > /dev/null 2>&1 ;then
             export PATH=$(_login_PATH_get)
             command type -a send > /dev/null
         fi
 
-        stdin2tmpf send
+        stdin2tmpf send -verbose
     )
 
     return
